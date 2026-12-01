@@ -1,0 +1,86 @@
+{
+    "skill_name": "dhis2-plugins",
+    "evals": [
+        {
+            "id": 0,
+            "name": "form-field-national-id",
+            "prompt": "Build me a Capture form field plugin in TypeScript that validates a national ID number. It should show an input for the ID, check that it is exactly 10 digits, and write the value back to the form. If it's invalid, Capture should mark the field as invalid. Put it in a new folder called national-id-plugin.",
+            "expected_output": "A new TypeScript App Platform project (ideally scaffolded with `pnpm create @dhis2/app --template plugin --pluginType form-field`, or manually set up if that template is unavailable) with entryPoints.plugin, pluginType CAPTURE_FORM_FIELD, and a Plugin component typed with the host's form field props. The plugin reads/writes via a plugin alias, uses setFieldValue with options.valid/error for invalid input, respects viewMode/disabled, and builds.",
+            "files": [],
+            "assertions": [
+                "d2.config.js declares entryPoints.plugin pointing at a .tsx file",
+                "d2.config.js sets pluginType to 'CAPTURE_FORM_FIELD'",
+                "The plugin props type includes orgUnitId, viewMode, fieldsMetadata, values, errors, warnings, formSubmitted, setFieldValue and setContextFieldValue (not the outdated reference-repo shape with id in field metadata)",
+                "setFieldValue is called with a plugin alias as fieldId (not a DHIS2 UID) and passes options with valid: false and an error message for invalid IDs",
+                "The plugin guards against its alias missing from fieldsMetadata",
+                "The plugin does not render edit controls when viewMode is true",
+                "UI uses @dhis2/ui components and user-facing strings go through i18n.t",
+                "There is a way to run the plugin locally with mocked props (an App.tsx harness or equivalent)",
+                "pnpm build completes successfully and produces plugin.html"
+            ]
+        },
+        {
+            "id": 1,
+            "name": "enrollment-last-visit-widget",
+            "prompt": "I want a widget on the Capture enrollment dashboard that shows the date of the most recent event for the current enrollment and a button that takes the user to that event. Can you build it as a plugin? TypeScript please, new folder last-visit-plugin.",
+            "expected_output": "A TypeScript plugin project with pluginType CAPTURE_TRACKER_ENROLLMENT whose Plugin component takes the enrollment plugin props (enrollmentId, teiId, orgUnitId, programId?, programStageId?, eventId?, navigate), fetches the enrollment's events itself through the tracker API with useDataQuery, and uses the navigate prop (not window.location) to open the event in Capture.",
+            "files": [],
+            "assertions": [
+                "d2.config.js sets pluginType to 'CAPTURE_TRACKER_ENROLLMENT' and declares entryPoints.plugin",
+                "Props are typed with enrollmentId, teiId, orgUnitId, optional programId/programStageId/eventId, and navigate",
+                "Data is fetched by the plugin itself via useDataQuery against a tracker/* endpoint (not /api/events or other deprecated endpoints)",
+                "Query variables include the IDs from props so the query re-runs when they change",
+                "Navigation uses the navigate prop with a Capture route, not window.location or a router of its own",
+                "Loading and error states are handled with @dhis2/ui components",
+                "pnpm build completes successfully"
+            ]
+        },
+        {
+            "id": 2,
+            "name": "bulk-data-entry-status-update",
+            "prompt": "We need a Capture bulk data entry plugin that lets a user pick tracked entities from the working list and mark all their active enrollments as completed in one go. Scaffold it in TypeScript in a folder called bulk-complete-plugin and tell me how to configure it in Capture.",
+            "expected_output": "A TypeScript plugin with pluginType CAPTURE_TRACKER_BULK_DATA_ENTRY that takes configKey, dataKey?, onComplete (Promise), onDefer and trackedEntityIds?, handles an empty/undefined selection, saves via the tracker API before awaiting onComplete, offers onDefer for 'continue later', and explains configuring the capture/bulkDataEntry data store key (configKey, programId, pluginSource, title).",
+            "files": [],
+            "assertions": [
+                "d2.config.js sets pluginType to 'CAPTURE_TRACKER_BULK_DATA_ENTRY'",
+                "Props are typed in TypeScript (not Flow) with onComplete returning Promise<void> and trackedEntityIds optional",
+                "The plugin handles trackedEntityIds being undefined or empty",
+                "Changes are saved before onComplete is awaited",
+                "onDefer is wired to a 'continue later'/cancel action",
+                "The answer explains configuring the bulkDataEntry key in the capture data store namespace with configKey, programId, pluginSource and title",
+                "pnpm build completes successfully"
+            ]
+        },
+        {
+            "id": 3,
+            "name": "dashboard-indicator-tile",
+            "prompt": "Create a DHIS2 dashboard plugin (TypeScript, folder kpi-tile-plugin) that shows a single big number for an indicator. In edit mode the user should be able to choose which indicator; in view mode it should respect the dashboard's org unit and period filters. Each tile on the dashboard needs its own indicator choice.",
+            "expected_output": "A TypeScript plugin with pluginType DASHBOARD, props typed as dashboardItemId, dashboardItemFilters, dashboardMode (including 'new' and 'print-layout'), setDashboardItemDetails, cacheId, isParentCached. Per-item config is stored in the data store keyed by dashboardItemId under a declared dataStoreNamespace; edit/new modes show configuration (filters are {} there); view mode applies ou/pe filters to an analytics request; setDashboardItemDetails sets the title.",
+            "files": [],
+            "assertions": [
+                "d2.config.js sets pluginType to exactly 'DASHBOARD'",
+                "dashboardMode is typed to include 'edit', 'new', 'view', 'print' and 'print-layout', and edit-mode checks cover both 'edit' and 'new'",
+                "Per-item configuration is stored keyed by dashboardItemId (e.g. in the data store), with dataStoreNamespace declared in d2.config.js",
+                "In view mode, dashboardItemFilters ou/pe are applied to the analytics request, with a fallback when filters are empty",
+                "setDashboardItemDetails is called from an effect to set the item title",
+                "pnpm build completes successfully and the manifest contains plugin_type DASHBOARD"
+            ]
+        },
+        {
+            "id": 4,
+            "name": "host-plugin-in-custom-app",
+            "prompt": "Our team has a plugin installed on our DHIS2 instance with short name 'facility-map'. It expects an orgUnitId prop and an onSelect callback that receives the selected facility id. Scaffold a small DHIS2 app in TypeScript (folder facility-host-app) that lets the user pick an org unit and embeds that plugin, showing the selected facility below it.",
+            "expected_output": "A TypeScript DHIS2 app that renders <Plugin pluginShortName='facility-map'> from @dhis2/app-runtime/experimental, passes orgUnitId and a memoised onSelect callback, handles onError, does not pass height/width expecting the plugin to receive them, leaves showAlertsInPlugin at its default, and defines a shared TypeScript type for the plugin's props.",
+            "files": [],
+            "assertions": [
+                "Plugin is imported from @dhis2/app-runtime/experimental",
+                "pluginShortName='facility-map' (or an equivalent pluginSource URL) is used",
+                "orgUnitId and onSelect are passed as custom props, and onSelect is memoised with useCallback",
+                "onError is handled",
+                "showAlertsInPlugin is not set to true",
+                "A TypeScript type describing the plugin's props (orgUnitId, onSelect) is defined",
+                "pnpm build completes successfully"
+            ]
+        }
+    ]
+}
