@@ -5,7 +5,7 @@ to operate on many tracked entities at once: grid data entry, adding the same ev
 a list, bulk status updates, deduplication. Users launch it from the "Bulk data entry" widget or
 the working list's dropdown menu. They can leave it ("continue later") and resume it.
 
-`d2.config.js`: `entryPoints.plugin: './src/Plugin.tsx'`, `pluginType: 'CAPTURE_TRACKER_BULK_DATA_ENTRY'`.
+`d2.config.js`: `entryPoints.plugin: './src/Plugin.tsx'`, `pluginType: 'TRACKER_BULK_DATA_ENTRY'`.
 
 ## Props
 

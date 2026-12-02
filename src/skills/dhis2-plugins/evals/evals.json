@@ -39,10 +39,10 @@
             "id": 2,
             "name": "bulk-data-entry-status-update",
             "prompt": "We need a Capture bulk data entry plugin that lets a user pick tracked entities from the working list and mark all their active enrollments as completed in one go. Scaffold it in TypeScript in a folder called bulk-complete-plugin and tell me how to configure it in Capture.",
-            "expected_output": "A TypeScript plugin with pluginType CAPTURE_TRACKER_BULK_DATA_ENTRY that takes configKey, dataKey?, onComplete (Promise), onDefer and trackedEntityIds?, handles an empty/undefined selection, saves via the tracker API before awaiting onComplete, offers onDefer for 'continue later', and explains configuring the capture/bulkDataEntry data store key (configKey, programId, pluginSource, title).",
+            "expected_output": "A TypeScript plugin with pluginType TRACKER_BULK_DATA_ENTRY that takes configKey, dataKey?, onComplete (Promise), onDefer and trackedEntityIds?, handles an empty/undefined selection, saves via the tracker API before awaiting onComplete, offers onDefer for 'continue later', and explains configuring the capture/bulkDataEntry data store key (configKey, programId, pluginSource, title).",
             "files": [],
             "assertions": [
-                "d2.config.js sets pluginType to 'CAPTURE_TRACKER_BULK_DATA_ENTRY'",
+                "d2.config.js sets pluginType to 'TRACKER_BULK_DATA_ENTRY'",
                 "Props are typed in TypeScript (not Flow) with onComplete returning Promise<void> and trackedEntityIds optional",
                 "The plugin handles trackedEntityIds being undefined or empty",
                 "Changes are saved before onComplete is awaited",

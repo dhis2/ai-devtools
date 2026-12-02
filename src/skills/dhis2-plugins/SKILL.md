@@ -28,13 +28,13 @@ also need Dashboard app 101.0.0 or later.
 
 ## First: which plugin is it?
 
-| The user wants to…                                                                  | Plugin type     | Host                                | `pluginType`                      | Reference                       |
-| ----------------------------------------------------------------------------------- | --------------- | ----------------------------------- | --------------------------------- | ------------------------------- |
-| Add a custom field/widget **inside** an event or enrollment/registration form       | Form field      | Capture data entry forms            | `CAPTURE_FORM_FIELD`              | `references/form-field.md`      |
-| Add a widget to the **enrollment dashboard** or enrollment event pages              | Enrollment      | Capture enrollment pages            | `CAPTURE_TRACKER_ENROLLMENT`      | `references/enrollment.md`      |
-| Do something to **many tracked entities at once** (grid entry, bulk update, dedupe) | Bulk data entry | Capture working lists / search page | `CAPTURE_TRACKER_BULK_DATA_ENTRY` | `references/bulk-data-entry.md` |
-| Show a custom **dashboard item**                                                    | Dashboard       | Dashboard app                       | `DASHBOARD`                       | `references/dashboard.md`       |
-| Render someone else's plugin **inside their own app**                               | (host side)     | Their app                           | n/a                               | `references/hosting-plugins.md` |
+| The user wants to…                                                                  | Plugin type     | Host                                | `pluginType`                 | Reference                       |
+| ----------------------------------------------------------------------------------- | --------------- | ----------------------------------- | ---------------------------- | ------------------------------- |
+| Add a custom field/widget **inside** an event or enrollment/registration form       | Form field      | Capture data entry forms            | `CAPTURE_FORM_FIELD`         | `references/form-field.md`      |
+| Add a widget to the **enrollment dashboard** or enrollment event pages              | Enrollment      | Capture enrollment pages            | `CAPTURE_TRACKER_ENROLLMENT` | `references/enrollment.md`      |
+| Do something to **many tracked entities at once** (grid entry, bulk update, dedupe) | Bulk data entry | Capture working lists / search page | `TRACKER_BULK_DATA_ENTRY`    | `references/bulk-data-entry.md` |
+| Show a custom **dashboard item**                                                    | Dashboard       | Dashboard app                       | `DASHBOARD`                  | `references/dashboard.md`       |
+| Render someone else's plugin **inside their own app**                               | (host side)     | Their app                           | n/a                          | `references/hosting-plugins.md` |
 
 If it's unclear, ask. The four types receive completely different props.
 
@@ -78,8 +78,8 @@ with the right `pluginType`. If the installed `@dhis2/create-app` doesn't know `
   `onComplete` etc. posts a message to the host. Don't expect synchronous effects, and don't pass
   non-serialisable values (class instances, DOM nodes) as arguments.
 - **Set `pluginType`.** Use `CAPTURE_FORM_FIELD`, `CAPTURE_TRACKER_ENROLLMENT`,
-  `CAPTURE_TRACKER_BULK_DATA_ENTRY` or `DASHBOARD`. DHIS2 core only lists a plugin in the Dashboard
-  app when `pluginType` is `DASHBOARD` (or unset). Capture ignores `pluginType`; the `CAPTURE_*`
+  `TRACKER_BULK_DATA_ENTRY` or `DASHBOARD`. DHIS2 core only lists a plugin in the Dashboard
+  app when `pluginType` is `DASHBOARD` (or unset). Capture ignores `pluginType`; the non-`DASHBOARD`
   values are a naming convention that describes the plugin in `/api/apps` and the App Hub.
 - **Use `@dhis2/ui` and `i18n.t()`** as in any DHIS2 app.
 - **Verify after each change:** `pnpm exec tsc --noEmit`, `pnpm lint`, and `pnpm build` (a plugin
