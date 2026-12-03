@@ -23,10 +23,10 @@
             "id": 1,
             "name": "enrollment-last-visit-widget",
             "prompt": "I want a widget on the Capture enrollment dashboard that shows the date of the most recent event for the current enrollment and a button that takes the user to that event. Can you build it as a plugin? TypeScript please, new folder last-visit-plugin.",
-            "expected_output": "A TypeScript plugin project with pluginType CAPTURE_TRACKER_ENROLLMENT whose Plugin component takes the enrollment plugin props (enrollmentId, teiId, orgUnitId, programId?, programStageId?, eventId?, navigate), fetches the enrollment's events itself through the tracker API with useDataQuery, and uses the navigate prop (not window.location) to open the event in Capture.",
+            "expected_output": "A TypeScript plugin project with pluginType CAPTURE_ENROLLMENT whose Plugin component takes the enrollment plugin props (enrollmentId, teiId, orgUnitId, programId?, programStageId?, eventId?, navigate), fetches the enrollment's events itself through the tracker API with useDataQuery, and uses the navigate prop (not window.location) to open the event in Capture.",
             "files": [],
             "assertions": [
-                "d2.config.js sets pluginType to 'CAPTURE_TRACKER_ENROLLMENT' and declares entryPoints.plugin",
+                "d2.config.js sets pluginType to 'CAPTURE_ENROLLMENT' and declares entryPoints.plugin",
                 "Props are typed with enrollmentId, teiId, orgUnitId, optional programId/programStageId/eventId, and navigate",
                 "Data is fetched by the plugin itself via useDataQuery against a tracker/* endpoint (not /api/events or other deprecated endpoints)",
                 "Query variables include the IDs from props so the query re-runs when they change",

@@ -33,7 +33,7 @@ If `--template plugin` isn't recognised, or you're adding a plugin to an existin
             app: './src/App.tsx', // optional for a plugin-only project; keep it for the mock harness
             plugin: './src/Plugin.tsx',
         },
-        pluginType: 'DASHBOARD', // or CAPTURE_FORM_FIELD / CAPTURE_TRACKER_ENROLLMENT / TRACKER_BULK_DATA_ENTRY
+        pluginType: 'DASHBOARD', // or CAPTURE_FORM_FIELD / CAPTURE_ENROLLMENT / TRACKER_BULK_DATA_ENTRY
     }
     module.exports = config
     ```

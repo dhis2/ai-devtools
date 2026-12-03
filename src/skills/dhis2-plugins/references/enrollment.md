@@ -4,7 +4,7 @@ An enrollment plugin is a widget placed in a column of one of the Capture enroll
 the enrollment dashboard, "add event" and "edit event". Use it for custom visualisations
 (growth charts), summaries, external data, or shortcuts.
 
-`d2.config.js`: `entryPoints.plugin: './src/Plugin.tsx'`, `pluginType: 'CAPTURE_TRACKER_ENROLLMENT'`.
+`d2.config.js`: `entryPoints.plugin: './src/Plugin.tsx'`, `pluginType: 'CAPTURE_ENROLLMENT'`.
 
 ## Props
 
