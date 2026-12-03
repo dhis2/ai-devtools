@@ -79,7 +79,7 @@ export const FacilityMap = ({ orgUnitId, onSelect }: FacilityMapProps) => (
 )
 ```
 
-This needs an `@dhis2/app-runtime` release **newer than 3.17.6**. Check
+This needs `@dhis2/app-runtime` **3.18.0 or later**. Check
 `node_modules/@dhis2/app-runtime/build/types/experimental.d.ts` for `PluginComponentProps`.
 On **3.17.6 and older**, apply these workarounds:
 
@@ -106,7 +106,7 @@ export const FacilityMapPlugin = Plugin as FC<
 
 ### Jest
 
-`@dhis2/cli-app-scripts` releases **newer than 12.11.10** map `@dhis2/app-runtime/experimental`
+`@dhis2/cli-app-scripts` **12.12.0 and later** map `@dhis2/app-runtime/experimental`
 and the tsconfig `paths` aliases (`@/*`) for Jest automatically. They also merge an app's
 `moduleNameMapper` with the platform defaults. On older versions, add a `jest.config.js`. It
 replaces the default `moduleNameMapper`, so copy the CSS/file mocks into it as well:
