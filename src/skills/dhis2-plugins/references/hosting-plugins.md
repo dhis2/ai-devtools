@@ -114,13 +114,28 @@ replaces the default `moduleNameMapper`, so copy the CSS/file mocks into it as w
 ```js
 module.exports = {
     moduleNameMapper: {
+        // Keep the CSS mock above the @/ alias: Jest uses the first pattern that matches,
+        // so `@/App.module.css` would otherwise load the raw CSS file and fail to parse
+        '\\.(css|less)$': '<rootDir>/test/styleMock.js',
         '^@/(.*)$': '<rootDir>/src/$1',
         '^@dhis2/app-runtime/experimental$':
             '<rootDir>/node_modules/@dhis2/app-runtime/build/cjs/experimental.js',
-        '\\.(css|less)$': '<rootDir>/test/styleMock.js', // module.exports = new Proxy({}, { get: (_, key) => key })
     },
 }
 ```
+
+```js
+// test/styleMock.js: class names map to themselves. Answering __esModule with false
+// keeps `import styles from './X.module.css'` from resolving to the string 'default'
+module.exports = new Proxy(
+    {},
+    { get: (_, key) => (key === '__esModule' ? false : key) }
+)
+```
+
+After upgrading to a release that maps these automatically, delete this `jest.config.js`. An
+app-defined `^@/(.*)$` takes priority over the platform's CSS and file mocks, so keeping it
+without the CSS entry above breaks aliased CSS imports.
 
 ## Sharing the contract
 
