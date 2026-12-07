@@ -27,8 +27,8 @@ const MyHost = ({ orgUnitId }: { orgUnitId: string }) => {
 
 `pluginSource`, `pluginShortName`, `height`, `width`, `className`, `clientWidth` and `onLoad` are
 used by `<Plugin>` itself. `onError` and `showAlertsInPlugin` are sent across the iframe and used
-by the App Platform's plugin wrapper on the plugin side. They work, but they are not in the
-published TypeScript type (see below).
+by the App Platform's plugin wrapper on the plugin side. They are typed from
+`@dhis2/app-runtime` 3.18.0; older versions need the workaround below.
 
 | Prop                 | Notes                                                                            |
 | -------------------- | -------------------------------------------------------------------------------- |

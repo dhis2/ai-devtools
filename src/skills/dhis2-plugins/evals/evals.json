@@ -81,6 +81,142 @@
                 "A TypeScript type describing the plugin's props (orgUnitId, onSelect) is defined",
                 "pnpm build completes successfully"
             ]
+        },
+        {
+            "id": 5,
+            "name": "capture-plugin-not-showing",
+            "prompt": "I built a DHIS2 form field plugin for Capture. In d2.config.js I set pluginType: 'CAPTURE', built it and installed the zip through App Management on our 41 instance. But the plugin doesn't show up anywhere in the Child Programme registration form. What am I missing, and what are the exact steps to get it into the form? The plugin reads and writes a value with the alias 'nationalId'.",
+            "expected_output": "Explains that Capture does not read pluginType at all (CAPTURE is a naming convention at most; CAPTURE_FORM_FIELD is the recommended value), and that installing a plugin doesn't place it anywhere: it has to be configured, preferably with the Tracker Plugin Configurator (form field page, program, drag the plugin in, map the 'nationalId' alias to an attribute, save), which writes the dataEntryForms key in the capture data store namespace. Mentions re-saving after metadata changes.",
+            "files": [],
+            "assertions": [
+                "States that Capture does not read pluginType, so changing it will not make the plugin appear",
+                "Recommends CAPTURE_FORM_FIELD as the pluginType value, described as a convention",
+                "Says installing the app does not place it; the plugin must be configured for the program",
+                "Gives Tracker Plugin Configurator steps: form field page type, choose the program, add the plugin to the form layout, save",
+                "Explains mapping the plugin alias 'nationalId' (IdFromPlugin) to a tracked entity attribute (IdFromApp)",
+                "Mentions the configuration lives in the capture data store namespace (dataEntryForms key)",
+                "Warns the saved configuration is a snapshot that must be re-saved after program metadata changes"
+            ]
+        },
+        {
+            "id": 6,
+            "name": "set-field-value-uid",
+            "prompt": "My Capture form field plugin calls setFieldValue({ fieldId: 'w75KJ2mc4zz', value: 'ABC123' }) when the user clicks Save. w75KJ2mc4zz is definitely the UID of the tracked entity attribute I want to write to, but the value never shows up in the form and there's an error in the console. What's wrong? Show me the corrected code (TypeScript).",
+            "expected_output": "Explains that fieldId must be the plugin alias (IdFromPlugin) configured in the field map, not the attribute UID; Capture rejects ids that aren't configured for the plugin. Corrected code uses the alias, reads it from fieldsMetadata keys / guards that it's configured, and types props with the host's form field props.",
+            "files": [],
+            "assertions": [
+                "Identifies that fieldId must be the plugin alias (IdFromPlugin) from the field map, not the attribute UID",
+                "Explains Capture rejects writes to ids that are not configured for the plugin",
+                "Corrected code calls setFieldValue with an alias string, not a UID",
+                "Corrected code checks the alias exists in fieldsMetadata before writing",
+                "Props are typed with the Capture form field props (fieldsMetadata, values, setFieldValue, viewMode, ...) without an id property in field metadata"
+            ]
+        },
+        {
+            "id": 7,
+            "name": "enrollment-two-view-plugin",
+            "prompt": "Build a Capture enrollment dashboard plugin in TypeScript (new folder event-browser-plugin) with two screens: a list of the events in the current enrollment, and a detail screen that shows an event's data values when you click it, with a Back button. There should also be a button on the detail screen that opens the event in Capture.",
+            "expected_output": "A TypeScript plugin with pluginType CAPTURE_ENROLLMENT that switches between list and detail with component state (no react-router, no HashRouter, no app shell/HeaderBar), fetches events itself with useDataQuery from tracker endpoints using the IDs in props, and uses the navigate prop to open the event in Capture. Builds.",
+            "files": [],
+            "assertions": [
+                "d2.config.js sets pluginType to 'CAPTURE_ENROLLMENT' and declares entryPoints.plugin",
+                "The plugin does not use react-router (no Router, HashRouter, BrowserRouter, Routes or useNavigate from react-router)",
+                "List/detail switching is done with component state",
+                "The plugin does not render an app shell or HeaderBar",
+                "Opening the event in Capture uses the navigate prop, not window.location",
+                "Events are fetched by the plugin with useDataQuery from a tracker/* endpoint using IDs from props",
+                "pnpm build completes successfully and produces plugin.html"
+            ]
+        },
+        {
+            "id": 8,
+            "name": "choose-plugin-type",
+            "prompt": "We have three ideas for extending DHIS2 Capture: (a) show a BMI value calculated from height and weight right inside the registration form, (b) a card on a patient's enrollment page that summarises their latest lab results, and (c) let a supervisor select 50 cases in a working list and mark them all as reviewed in one go. Which kind of DHIS2 plugin is each one, what pluginType should each use, and is there anything we should know before starting? Our production instance runs DHIS2 2.39.",
+            "expected_output": "(a) form field plugin, (b) enrollment plugin, (c) bulk data entry plugin, with pluginType CAPTURE_FORM_FIELD, CAPTURE_ENROLLMENT, TRACKER_BULK_DATA_ENTRY (convention, Capture doesn't read it). Warns plugins are experimental and need DHIS2 40.5+, so 2.39 must be upgraded first.",
+            "files": [],
+            "assertions": [
+                "(a) is identified as a form field plugin",
+                "(b) is identified as an enrollment (dashboard/widget) plugin",
+                "(c) is identified as a bulk data entry plugin",
+                "Uses pluginType values CAPTURE_FORM_FIELD, CAPTURE_ENROLLMENT and TRACKER_BULK_DATA_ENTRY",
+                "Says Capture does not read pluginType (it is a convention)",
+                "Warns that plugins need DHIS2 40.5 or later, so 2.39 must be upgraded",
+                "Mentions the plugin framework is experimental"
+            ]
+        },
+        {
+            "id": 9,
+            "name": "dashboard-plugin-not-listed",
+            "prompt": "I made a DHIS2 dashboard plugin. d2.config.js has entryPoints.plugin and pluginType: 'DASHBOARD_ITEM'. It's installed on our instance (DHIS2 41, Dashboard app 101.2), but when I edit a dashboard and open the item selector, it isn't in the Apps list. How do I fix it, and once it's listed, how should the plugin behave when it's first added to a dashboard?",
+            "expected_output": "pluginType must be exactly DASHBOARD (or unset) because DHIS2 core only lists those; rebuild and redeploy. Then Edit → item selector → Apps → add. When first added the plugin gets dashboardMode 'new' (and 'edit' while editing) with empty dashboardItemFilters, so it should show its configuration UI there and store config per dashboardItemId.",
+            "files": [],
+            "assertions": [
+                "Says pluginType must be exactly 'DASHBOARD' (or unset) for the Dashboard app to list it",
+                "Says to rebuild and redeploy/reinstall after changing d2.config.js",
+                "Describes adding it via Edit dashboard → item selector → Apps",
+                "Mentions dashboardMode 'new' (when first added) as well as 'edit'",
+                "Says dashboardItemFilters is empty ({}) in edit/new mode",
+                "Recommends storing per-item configuration keyed by dashboardItemId"
+            ]
+        },
+        {
+            "id": 10,
+            "name": "develop-and-deploy-enrollment",
+            "prompt": "I'm starting a Capture enrollment plugin (TypeScript). How do I run and iterate on it locally without Capture, and then get it onto our test instance and showing on the enrollment dashboard of a program? Give me the concrete commands and setup.",
+            "expected_output": "Develop with a mock harness: entryPoints.app renders the Plugin with mocked enrollment props (enrollmentId, teiId, orgUnitId, programId, navigate) and pnpm start --proxy for real data; opening plugin.html directly gives no props. Build with pnpm build, deploy with pnpm run deploy (not pnpm deploy) or App Management; pluginSource is /api/apps/<name>/plugin.html; place it with the Tracker Plugin Configurator (enrollment page). Remove or repurpose the app entry before release.",
+            "files": [],
+            "assertions": [
+                "Recommends a mock harness: the app entry point renders the Plugin component with mocked host props",
+                "Mocked props match the enrollment plugin props (enrollmentId, teiId, orgUnitId, programId, navigate)",
+                "Explains that opening plugin.html directly gives the plugin no props",
+                "Mentions pnpm start --proxy <instance> to use real data",
+                "Deploy command is `pnpm run deploy` (or explains that `pnpm deploy` is a different pnpm command), or uploading the zip via App Management",
+                "Gives the plugin URL https://<instance>/api/apps/<name>/plugin.html",
+                "Places the plugin on the enrollment dashboard with the Tracker Plugin Configurator (or the enrollmentOverviewLayout data store key)",
+                "Warns to remove or repurpose the app entry before release because it shows up as an app"
+            ]
+        },
+        {
+            "id": 11,
+            "name": "host-reserved-props",
+            "prompt": "In my DHIS2 app I embed a plugin like this:\n\n<Plugin pluginShortName=\"trend-chart\" height={400} width={600} className=\"chart\" data={{ series }} onPointClick={(p) => setSelected(p)} showAlertsInPlugin />\n\nInside the plugin, props.height and props.width are undefined, and the plugin re-renders constantly. Also alerts from the plugin look odd. What's going on and how should I write this?",
+            "expected_output": "height, width, className (and pluginShortName/pluginSource/clientWidth/onLoad) are consumed by <Plugin> and never forwarded; pass e.g. pluginHeight separately. Inline object/callback props are re-sent on every render: memoise with useMemo/useCallback. Leave showAlertsInPlugin at its default (false) so the host shows alerts. Optionally handle onError and type the props with <Plugin<Props>>.",
+            "files": [],
+            "assertions": [
+                "Explains height and width are used by <Plugin> to size the iframe and are not forwarded to the plugin",
+                "Suggests passing a separately named prop (e.g. pluginHeight) if the plugin needs the size",
+                "Explains inline objects/callbacks are re-sent on every host render and recommends useMemo/useCallback",
+                "Recommends removing showAlertsInPlugin (default false lets the host show alerts)",
+                "Corrected code imports Plugin from @dhis2/app-runtime/experimental"
+            ]
+        },
+        {
+            "id": 12,
+            "name": "host-jest-resolution",
+            "prompt": "Our DHIS2 TypeScript app embeds a plugin with <Plugin> from @dhis2/app-runtime/experimental, and we use the @/ path alias from tsconfig. The app builds and runs fine, but `pnpm test` (d2-app-scripts test, @dhis2/cli-app-scripts 12.10.3) fails with \"Cannot find module '@dhis2/app-runtime/experimental'\" and \"Cannot find module '@/components/PluginFrame'\". How do we fix the tests?",
+            "expected_output": "Upgrade @dhis2/cli-app-scripts to 12.12.0 or later, which maps tsconfig paths and the experimental subpath for Jest automatically. If they can't upgrade: add a jest.config.js moduleNameMapper with the CSS mock first, then ^@/(.*)$ and the experimental → build/cjs mapping, noting that it replaces the default mapper; delete it after upgrading.",
+            "files": [],
+            "assertions": [
+                "Recommends upgrading @dhis2/cli-app-scripts to 12.12.0 or later, which maps these automatically",
+                "Explains the cause: Jest (27) does not support package exports / the tsconfig alias is not known to Jest",
+                "Fallback jest.config.js maps ^@/(.*)$ to <rootDir>/src/$1",
+                "Fallback maps @dhis2/app-runtime/experimental to its build/cjs file",
+                "Fallback keeps a CSS/file mock and lists it before the @/ alias (or explains the app mapper replaces the defaults)"
+            ]
+        },
+        {
+            "id": 13,
+            "name": "host-typescript-old-runtime",
+            "prompt": "In our DHIS2 host app (TypeScript, @dhis2/app-runtime 3.17.4, tsconfig moduleResolution \"node\"), tsc reports two errors:\n\n1. Cannot find module '@dhis2/app-runtime/experimental' or its corresponding type declarations.\n2. After working around that: Property 'orgUnitId' does not exist on type 'IntrinsicAttributes & PluginProps' for <Plugin pluginShortName=\"facility-map\" orgUnitId={id} onSelect={onSelect} />\n\nThe app works at runtime. How do we fix the types properly?",
+            "expected_output": "Upgrade @dhis2/app-runtime to 3.18.0+, which resolves the experimental types under node resolution and makes Plugin generic: <Plugin<FacilityMapProps> ...>. On 3.17.x: set moduleResolution bundler and widen the Plugin type with a cast to FC<ComponentProps<typeof Plugin> & Props>. Define a shared props type.",
+            "files": [],
+            "assertions": [
+                "Recommends upgrading @dhis2/app-runtime to 3.18.0 or later",
+                "Shows the typed usage <Plugin<FacilityMapProps> ...> after upgrading",
+                "For 3.17.x, explains moduleResolution node ignores package exports and suggests \"bundler\"",
+                "For 3.17.x, gives a type-widening workaround (cast Plugin to a component type that includes the custom props)",
+                "Defines a props type with orgUnitId and onSelect for the plugin contract"
+            ]
         }
     ]
 }
