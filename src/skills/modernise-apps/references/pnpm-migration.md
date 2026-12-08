@@ -7,6 +7,23 @@ every step in order — later steps assume earlier ones are done.
 Reference migration: [`dhis2/aggregate-data-entry-app#481`](https://github.com/dhis2/aggregate-data-entry-app/pull/481),
 enabled by [`dhis2/app-platform#933`](https://github.com/dhis2/app-platform/pull/933).
 
+## Already on pnpm?
+
+If `pnpm-lock.yaml` already exists (a pnpm app, or one scaffolded with `pnpm create @dhis2/app`),
+skip the migration itself (Steps 1-4 and 9) but still bring it to where a current scaffold
+starts:
+
+1. **Refresh the `packageManager` pin** with the Step 5 logic. Scaffolds and older migrations
+   often pin an old pnpm 10.x (e.g. `pnpm@10.13.1`). Update `@dhis2/cli-app-scripts` to its
+   latest version (Step 2) in the same pass.
+2. **If the new pin is pnpm 11 or later, convert the build-script config** in
+   `pnpm-workspace.yaml` from `onlyBuiltDependencies`/`ignoredBuiltDependencies` to
+   `allowBuilds` (Step 3). Otherwise `pnpm install` fails with `ERR_PNPM_IGNORED_BUILDS`.
+3. While in `pnpm-workspace.yaml`, remove duplicate `publicHoistPattern` entries (older
+   scaffolds list `@dhis2/app-adapter` twice).
+4. **Run Step 6** (install and fix phantom dependencies), including the `.prettierignore`
+   check, then **Step 8** (README) and **Step 10** (verify).
+
 ---
 
 ## Step 1: Pre-flight checks
@@ -53,20 +70,38 @@ publicHoistPattern:
     - 'serialize-query-params'
 ```
 
-If `pnpm install` or a subsequent build warns about ignored build scripts, add the relevant
-packages to `onlyBuiltDependencies` (allow their build script) or `ignoredBuiltDependencies`
-(silence the warning, if the build step genuinely isn't needed):
+pnpm doesn't run dependencies' install scripts unless they're approved. **How you approve
+them depends on the pnpm major you pin in Step 5**, so pick the version first:
 
-```yaml
-onlyBuiltDependencies:
-    - '@dhis2/cli-helpers-engine'
-    - '@dhis2/cli-style'
-    - cypress
+- **pnpm 11 and later** use an `allowBuilds` map: `true` allows a package's build script,
+  `false` denies it without a warning. pnpm 11+ ignores the older settings below, and
+  `pnpm install` then fails with `ERR_PNPM_IGNORED_BUILDS`. This is what the current
+  `create-app` templates use:
 
-ignoredBuiltDependencies:
-    - core-js-pure
-    - esbuild
-```
+    ```yaml
+    # Dependencies allowed to run install scripts (pnpm doesn't run them by default)
+    allowBuilds:
+        '@dhis2/cli-helpers-engine': true
+        core-js-pure: true
+        esbuild: true
+    ```
+
+- **pnpm 10** uses `onlyBuiltDependencies` (allow) and `ignoredBuiltDependencies` (silence
+  the warning, if the build step genuinely isn't needed):
+
+    ```yaml
+    onlyBuiltDependencies:
+        - '@dhis2/cli-helpers-engine'
+        - '@dhis2/cli-style'
+        - cypress
+
+    ignoredBuiltDependencies:
+        - core-js-pure
+        - esbuild
+    ```
+
+Either way, extend the list when `pnpm install` names a package whose build script was
+skipped (`pnpm approve-builds` lists them).
 
 ## Step 4: Convert the lockfile
 
@@ -126,6 +161,9 @@ pnpm --version
 # "packageManager": "pnpm@<version>"
 ```
 
+Once the pin is set, make sure `pnpm-workspace.yaml` uses the build-script setting for that
+pnpm major — `allowBuilds` for pnpm 11 and later, `onlyBuiltDependencies` for pnpm 10 (Step 3).
+
 ## Step 6: Install and fix breakage
 
 ```bash
@@ -148,6 +186,17 @@ Work through any errors that surface:
 
 Re-run `pnpm install` after each `package.json`/`pnpm-workspace.yaml` change until the build
 and tests pass cleanly.
+
+**Keep Prettier off the lockfile.** pnpm writes `pnpm-lock.yaml` in its own format, so if the
+app's `lint` script runs `prettier -c .`, it fails after every install. If the app has no
+`.prettierignore` entry for it, add one (the current `create-app` templates ship this file):
+
+```text
+# Lockfiles are written by the package manager in its own format
+pnpm-lock.yaml
+package-lock.json
+yarn.lock
+```
 
 ## Step 7: Update tooling that shells out to yarn
 
@@ -200,13 +249,20 @@ whatever the README already has and don't fabricate one.
 ## Get Started
 
 ```sh
-pnpm install   # install dependencies
-pnpm start     # run the app locally
-pnpm test      # run tests
-pnpm build     # build for production
-pnpm deploy    # deploy the built app to a DHIS2 instance
+pnpm install     # install dependencies
+pnpm start       # run the app locally on http://localhost:3000
+pnpm test        # run tests
+pnpm run build   # build for production into build/ (deployable zip in build/bundle)
+pnpm run deploy  # deploy the built app to a DHIS2 instance
 ```
+
+Use `pnpm start --proxy https://YOUR_DHIS2_INSTANCE_URL` to run against a remote DHIS2 instance.
 ````
+
+This matches the README the current `create-app` templates ship. Use `pnpm run deploy`, not
+`pnpm deploy`: `deploy` is a built-in pnpm command (it deploys a workspace package), so
+`pnpm deploy` never reaches the app's own `deploy` script. `pnpm run build` is used for
+symmetry; `pnpm build` works too.
 
 If the app has no "Available Scripts" section at all (common on older or heavily
 customized READMEs — real `aggregate-data-entry-app`'s README has none, just a badge, a
@@ -235,10 +291,14 @@ app's usual checks:
 ```bash
 rm -rf node_modules
 pnpm install
+pnpm lint
 pnpm build
 pnpm test
 pnpm start
 ```
+
+If `pnpm lint` fails only on `pnpm-lock.yaml` formatting, the `.prettierignore` from Step 6 is
+missing.
 
 `pnpm start` here just confirms the dev server boots without crashing — start it, confirm it
 compiles and serves on its usual port, then stop it (Ctrl-C). That alone doesn't tell you

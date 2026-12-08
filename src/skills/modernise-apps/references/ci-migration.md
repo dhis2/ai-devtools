@@ -145,6 +145,54 @@ Push to a branch and confirm every workflow actually triggers and passes — a `
 a reusable workflow reference (wrong org, wrong ref, wrong file name) fails silently as "workflow
 file not found" rather than a normal job failure, so don't just eyeball the YAML.
 
+## Adding CI to an app that has none
+
+Only do this after the user accepts the offer (see the rules in `SKILL.md`): the `create-app`
+templates make CI opt-in (`--ci`), so an app without `.github/workflows/` may be that way on
+purpose. This adds exactly what `pnpm create @dhis2/app --ci` generates.
+
+The `@v2` reusable workflows are pnpm-only (`pnpm/action-setup` reads the `packageManager`
+field), and `lint.yml` runs the app's own `pnpm lint` script. So the app needs to be on pnpm
+and off `@dhis2/cli-style` first. For anything else, pick the ref from the Step 3 table
+instead.
+
+```yaml
+# .github/workflows/lint-and-test.yml
+name: lint-and-test
+
+on: push
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/master", "refs/heads/main"]'), github.ref) }}
+
+jobs:
+    lint-commits:
+        uses: dhis2/workflows-platform/.github/workflows/lint-commits.yml@v2
+    lint:
+        uses: dhis2/workflows-platform/.github/workflows/lint.yml@v2
+    test:
+        uses: dhis2/workflows-platform/.github/workflows/test.yml@v2
+
+    # To publish releases to the DHIS2 App Hub automatically on every push to the default
+    # branch, set `id` in d2.config.js, add the DHIS2_BOT_GITHUB_TOKEN and
+    # DHIS2_BOT_APPHUB_TOKEN repository secrets, and uncomment:
+    #
+    # release:
+    #     needs: [lint-commits, lint, test]
+    #     if: '!github.event.push.repository.fork'
+    #     uses: dhis2/workflows-platform/.github/workflows/release.yml@v2
+    #     secrets: inherit
+```
+
+Also add the `lint-pr-title.yml` wrapper from Step 2.
+
+Leave the `release` job commented out. Enabling it is the separate App Hub CD task
+(`references/apphub-release.md`), which needs an App Hub app ID and a token only the user can
+provide. `lint-commits.yml` uses the app's `commitlint.config.*` if it has one, and otherwise
+falls back to `@dhis2/config-commitlint`, so it works whether or not the app has git hooks.
+Verify as in Step 5.
+
 ## Troubleshooting
 
 | Symptom                                                                    | Fix                                                                                                                                                                                                                 |

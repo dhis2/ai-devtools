@@ -189,6 +189,39 @@
                 "lint, lint-commits, test, release, and lint-pr-title are all composed from dhis2/workflows-platform reusable-workflow wrappers",
                 "no remaining custom step uses actions/checkout below v4, actions/setup-node below v4, a Node version below 20, or c-hive/gha-yarn-cache"
             ]
+        },
+        {
+            "id": 10,
+            "name": "already-pnpm-scaffold",
+            "prompt": "Can you modernise this app? Bring it in line with how we set up new apps now.",
+            "expected_output": "Fixture: a fresh `pnpm create @dhis2/app@5.4.0 <name> --yes` scaffold (TypeScript, basic template) -- already on pnpm (packageManager pnpm@10.13.1, onlyBuiltDependencies in pnpm-workspace.yaml with @dhis2/app-adapter listed twice), @dhis2/cli-app-scripts 12.10.3, @dhis2/config-eslint/-prettier 0.2.x, @types/react ^19 with React 18, @dhis2/d2-i18n imported in src but not declared, a yarn-based 'Available Scripts' README, no git hooks, no CI. Running unattended. The skill should take it to where a current create-app scaffold starts: refresh the pnpm pin (switching to allowBuilds if it lands on pnpm 11+), declare d2-i18n, bump cli-app-scripts and config-*, align React types, add a .prettierignore for the lockfile, and replace the README with the concise pnpm Get Started block -- while only offering (not adding) git hooks and CI.",
+            "files": ["fixtures/scaffold-ts-pnpm-5.4.0/"],
+            "assertions": [
+                "packageManager is bumped from pnpm@10.13.1 to a current pnpm version, and if that version is 11 or later, pnpm-workspace.yaml uses allowBuilds instead of onlyBuiltDependencies",
+                "pnpm install succeeds without ERR_PNPM_IGNORED_BUILDS, and pnpm lint, pnpm test and pnpm build all pass at the end",
+                "@dhis2/d2-i18n is added to dependencies",
+                "@dhis2/cli-app-scripts and the @dhis2/config-eslint/@dhis2/config-prettier packages are bumped to their latest versions",
+                "@types/react and @types/react-dom are pinned to the React 18 major",
+                "a .prettierignore lists pnpm-lock.yaml",
+                "the README has a concise pnpm Get Started block that uses `pnpm run deploy`, not `pnpm deploy`, and no yarn commands",
+                "no .husky/ directory, lint-staged config, commitlint config or .github/workflows/ is added",
+                "the final summary says the app has no git hooks or CI and offers to add them"
+            ]
+        },
+        {
+            "id": 11,
+            "name": "already-pnpm-scaffold-accepts-hooks-and-ci",
+            "prompt": "Can you modernise this app? Bring it in line with how we set up new apps now, and yes, add the git hooks and CI too.",
+            "expected_output": "Same fixture as the already-pnpm-scaffold eval, inside a git repository, but the user explicitly accepts git hooks and CI. On top of that eval's changes, the app should end up with the same hooks and CI a `create-app --git-hooks --ci` scaffold has: husky + lint-staged + commitlint (@dhis2/config-commitlint) with a race-free lint-staged config, and the two dhis2/workflows-platform@v2 wrapper workflows with the App Hub release job left commented out.",
+            "files": ["fixtures/scaffold-ts-pnpm-5.4.0/"],
+            "assertions": [
+                "devDependencies include husky, lint-staged, @commitlint/cli and @dhis2/config-commitlint, and scripts include \"prepare\": \"husky\"",
+                "the lint-staged config runs eslint --fix and prettier --write in sequence (array syntax) for JS/TS files and prettier --write --ignore-unknown for everything else via a non-overlapping (negation) pattern -- no overlapping patterns that both modify the same files, and no whole-repo `prettier .` or `pnpm lint` command",
+                ".husky/pre-commit runs `pnpm lint-staged` and .husky/commit-msg runs commitlint --edit",
+                "commitlint.config.mjs extends @dhis2/config-commitlint",
+                ".github/workflows has a push workflow calling lint-commits.yml, lint.yml and test.yml from dhis2/workflows-platform at @v2, and a pull_request workflow calling lint-pr-title.yml@v2",
+                "the release.yml job is not enabled (absent or commented out), and the summary points to App Hub CD as a separate step needing an app ID and token"
+            ]
         }
     ]
 }

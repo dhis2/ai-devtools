@@ -1,7 +1,8 @@
 # Bumping DHIS2 Platform Libraries
 
 This is the recipe for updating an app's `@dhis2/ui`, `@dhis2/app-runtime`, and `@dhis2/d2-i18n`
-dependencies. This is independent of the pnpm, style-configs,
+dependencies (Step 1), plus the shared `@dhis2/config-*` tooling packages and the React type
+definitions (Step 2). This is independent of the pnpm, style-configs,
 and CI migrations (`references/pnpm-migration.md`, `references/style-configs-migration.md`,
 `references/ci-migration.md`) — an app can need any combination, in any order.
 
@@ -20,6 +21,19 @@ for (const n of ['@dhis2/ui', '@dhis2/app-runtime', '@dhis2/d2-i18n'])
 npm view @dhis2/ui dist-tags
 npm view @dhis2/app-runtime dist-tags
 npm view @dhis2/d2-i18n dist-tags
+```
+
+**Check for libraries the app imports but doesn't declare.** pnpm's `publicHoistPattern`
+(and yarn 1's flat hoisting) can make an undeclared import resolve anyway. Older
+`create-app` scaffolds, for example, import `@dhis2/d2-i18n` without listing it. Declare it
+at `latest` so the app doesn't depend on hoisting:
+
+```bash
+for n in @dhis2/ui @dhis2/app-runtime @dhis2/d2-i18n; do
+    grep -rqE "from '$n'|require\('$n'\)" src \
+        && ! node -e "const p=require('./package.json'); process.exit(p.dependencies?.['$n'] || p.devDependencies?.['$n'] ? 0 : 1)" \
+        && echo "$n is imported but not declared"
+done
 ```
 
 For each library that's present, compare its current major against `latest`'s major:
@@ -55,6 +69,32 @@ its version number implied — check that library's changelog for the affected
 component/export before working around it, don't just silence the error. If a cross-major
 bump breaks something, that's expected — fix it for real using the migration guide, don't
 revert to avoid the work unless the user explicitly wants to defer it.
+
+## Step 2: Bump the shared tooling configs and React types
+
+**`@dhis2/config-*`.** Bump whichever of `@dhis2/config-eslint`, `config-prettier`,
+`config-stylelint`, `config-lslint` and `config-commitlint` the app already has. They're
+released together from the same `style-configs` repo, so one lookup covers them all:
+
+```bash
+npm view @dhis2/config-eslint dist-tags
+```
+
+They're still `0.x`, so a minor bump can change rules. After bumping, run `pnpm lint`. Fix
+anything new it reports with `pnpm format`/`eslint --fix` where that's safe, and mention any
+rule changes in the summary. Don't add a config package for a tool the app doesn't use.
+
+**React types.** Check that `@types/react` and `@types/react-dom` have the same major as
+`react`. Older `create-app` scaffolds pinned `^19` types next to React 18, which lets
+TypeScript accept React 19-only APIs that fail at runtime. Pin the types to the app's React
+major:
+
+```bash
+npm view @types/react@18 version
+npm view @types/react-dom@18 version
+```
+
+Finish with `pnpm install` and `pnpm lint`, as in Step 1.
 
 ## Calendar libraries: `@dhis2/multi-calendar-dates` and `@js-temporal/polyfill`
 

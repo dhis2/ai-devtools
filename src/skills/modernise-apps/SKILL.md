@@ -37,11 +37,15 @@ covers five independent tasks — an app can need any combination of them, or no
 2. **Migrating off `@dhis2/cli-style`** (the `d2-style` CLI) onto the shared
    `@dhis2/config-*` packages — `config-eslint`/`config-prettier` always, plus
    `config-stylelint`/`config-lslint` for whichever of those the app already had configured
-   — with plain `eslint`/`prettier`/`stylelint`/`ls-lint` and native `husky`/`lint-staged`,
-   the same setup a fresh `pnpm create @dhis2/app` scaffold already uses by default.
+   — with plain `eslint`/`prettier`/`stylelint`/`ls-lint` and native `husky`/`lint-staged`.
+   A fresh `pnpm create @dhis2/app` scaffold ships the same eslint/prettier setup by default;
+   its git hooks (husky + lint-staged + commitlint) and CI workflows are opt-in
+   (`--git-hooks`/`--ci`). If an app has no git hooks or no CI at all, **offer to add the
+   template's setup rather than adding it unprompted** (see Rules).
 3. **Bumping platform libraries** — `@dhis2/ui`, `@dhis2/app-runtime`, and `@dhis2/d2-i18n`
    (non-breaking by default, with an explicit choice offered if `latest` would cross a major
-   version for any of them). Upgrading `@dhis2/multi-calendar-dates` and
+   version for any of them), declaring any of them the app imports without listing, and
+   bumping the shared `@dhis2/config-*` packages and React type definitions. Upgrading `@dhis2/multi-calendar-dates` and
    `@js-temporal/polyfill` is a separate, behavioural migration with its own skill,
    `multi-calendar-dates-upgrade` — point the user to it if the app uses either.
 4. **Modernising the CI pipeline** — replacing bespoke GitHub Actions workflows with the
@@ -56,29 +60,34 @@ covers five independent tasks — an app can need any combination of them, or no
 
 ## First: confirm this is an existing DHIS2 app, and which task(s) apply
 
-| Check                                                                                                         | How                                                           | Result                                                                                              |
-| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `d2.config.js` exists and `@dhis2/cli-app-scripts` is in `package.json`                                       | Glob + read `package.json`                                    | **DHIS2 app** — continue                                                                            |
-| Neither found                                                                                                 | —                                                             | **Not a DHIS2 app** — this skill doesn't apply; see `dhis2-apps` if the user wants to scaffold one  |
-| `yarn.lock` exists and `pnpm-lock.yaml` does not                                                              | `ls`                                                          | **Not yet migrated to pnpm** — proceed with `references/pnpm-migration.md` if that's what's needed  |
-| `pnpm-lock.yaml` already exists                                                                               | `ls`                                                          | **Already migrated to pnpm** — nothing to do for that task                                          |
-| `@dhis2/cli-style` is in `package.json`                                                                       | Read `package.json`                                           | **Still on `d2-style`** — proceed with `references/style-configs-migration.md` if that's needed     |
-| `@dhis2/ui`/`app-runtime`/`d2-i18n` is present and behind `latest`                                            | Read `package.json` + `npm view <pkg> dist-tags`              | **Platform library behind** — proceed with `references/platform-library-bumps.md` if that's needed  |
-| `@dhis2/multi-calendar-dates` is below `3.2.0`, or `src` imports `@js-temporal/polyfill` pinned below `0.5.1` | Read `package.json` + `grep -rln "@js-temporal/polyfill" src` | **Calendar libraries behind** — out of scope here; suggest the `multi-calendar-dates-upgrade` skill |
-| `.github/workflows/*.yml` has bespoke jobs, not just `uses: dhis2/workflows-platform/...`                     | Read `.github/workflows/*.yml`                                | **CI not fully modernised** — proceed with `references/ci-migration.md` if that's needed            |
-| No workflow calls `.../release.yml` with App Hub publish on, and `d2.config.js`'s `type` isn't `'lib'`        | Read `.github/workflows/*.yml` + `d2.config.js`               | **No App Hub CD** — offer `references/apphub-release.md`; don't set it up unprompted (see Rules)    |
+| Check                                                                                                         | How                                                           | Result                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `d2.config.js` exists and `@dhis2/cli-app-scripts` is in `package.json`                                       | Glob + read `package.json`                                    | **DHIS2 app** — continue                                                                                                                              |
+| Neither found                                                                                                 | —                                                             | **Not a DHIS2 app** — this skill doesn't apply; see `dhis2-apps` if the user wants to scaffold one                                                    |
+| `yarn.lock` exists and `pnpm-lock.yaml` does not                                                              | `ls`                                                          | **Not yet migrated to pnpm** — proceed with `references/pnpm-migration.md` if that's what's needed                                                    |
+| `pnpm-lock.yaml` already exists                                                                               | `ls`                                                          | **Already migrated to pnpm** — still check the `packageManager` pin, build-script config and README: `references/pnpm-migration.md` § Already on pnpm |
+| `@dhis2/cli-style` is in `package.json`                                                                       | Read `package.json`                                           | **Still on `d2-style`** — proceed with `references/style-configs-migration.md` if that's needed                                                       |
+| No `.husky/` or `.hooks/` and no `commitlint.config.*`/`.commitlintrc*`                                       | `ls -A`                                                       | **No git hooks** — offer `references/style-configs-migration.md` § Adding git hooks to an app that has none; don't add them unprompted (see Rules)    |
+| `@dhis2/ui`/`app-runtime`/`d2-i18n` is present and behind `latest`                                            | Read `package.json` + `npm view <pkg> dist-tags`              | **Platform library behind** — proceed with `references/platform-library-bumps.md` if that's needed                                                    |
+| `@dhis2/multi-calendar-dates` is below `3.2.0`, or `src` imports `@js-temporal/polyfill` pinned below `0.5.1` | Read `package.json` + `grep -rln "@js-temporal/polyfill" src` | **Calendar libraries behind** — out of scope here; suggest the `multi-calendar-dates-upgrade` skill                                                   |
+| `.github/workflows/*.yml` has bespoke jobs, not just `uses: dhis2/workflows-platform/...`                     | Read `.github/workflows/*.yml`                                | **CI not fully modernised** — proceed with `references/ci-migration.md` if that's needed                                                              |
+| No `.github/workflows/` at all                                                                                | `ls .github/workflows`                                        | **No CI** — offer `references/ci-migration.md` § Adding CI to an app that has none; don't add it unprompted (see Rules)                               |
+| No workflow calls `.../release.yml` with App Hub publish on, and `d2.config.js`'s `type` isn't `'lib'`        | Read `.github/workflows/*.yml` + `d2.config.js`               | **No App Hub CD** — offer `references/apphub-release.md`; don't set it up unprompted (see Rules)                                                      |
 
 ## What does the user need?
 
-| Scenario                                                                                              | References (read in order)                      |
-| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| Migrate an app from yarn to pnpm                                                                      | `references/pnpm-migration.md`                  |
-| Refresh a migrated app's README (pnpm badge, App Hub description, concise "Get Started")              | `references/pnpm-migration.md` (Step 8)         |
-| Sanity-check a migrated app renders correctly against a real server (opt-in)                          | `references/pnpm-migration.md` (Step 11)        |
-| Move off `@dhis2/cli-style`/`d2-style` onto shared lint/format configs                                | `references/style-configs-migration.md`         |
-| Bump `@dhis2/ui`/`@dhis2/app-runtime`/`@dhis2/d2-i18n` to the latest version                          | `references/platform-library-bumps.md` (Step 1) |
-| Modernise CI: adopt `dhis2/workflows-platform` reusable workflows, bump outdated actions/Node version | `references/ci-migration.md`                    |
-| Set up continuous delivery to the App Hub                                                             | `references/apphub-release.md`                  |
+| Scenario                                                                                              | References (read in order)                                                         |
+| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Migrate an app from yarn to pnpm                                                                      | `references/pnpm-migration.md`                                                     |
+| Refresh a migrated app's README (pnpm badge, App Hub description, concise "Get Started")              | `references/pnpm-migration.md` (Step 8)                                            |
+| Sanity-check a migrated app renders correctly against a real server (opt-in)                          | `references/pnpm-migration.md` (Step 11)                                           |
+| Move off `@dhis2/cli-style`/`d2-style` onto shared lint/format configs                                | `references/style-configs-migration.md`                                            |
+| Bump `@dhis2/ui`/`@dhis2/app-runtime`/`@dhis2/d2-i18n` to the latest version                          | `references/platform-library-bumps.md` (Step 1)                                    |
+| Modernise CI: adopt `dhis2/workflows-platform` reusable workflows, bump outdated actions/Node version | `references/ci-migration.md`                                                       |
+| Set up continuous delivery to the App Hub                                                             | `references/apphub-release.md`                                                     |
+| Already on pnpm: refresh the `packageManager` pin, build-script config, README                        | `references/pnpm-migration.md` (Already on pnpm)                                   |
+| Add git hooks to an app that has none (only after the user accepts the offer)                         | `references/style-configs-migration.md` (Adding git hooks to an app that has none) |
+| Add CI to an app that has none (only after the user accepts the offer)                                | `references/ci-migration.md` (Adding CI to an app that has none)                   |
 
 More modernisation tasks (dependency upgrades, router migrations, etc.) may be added here
 in the future — this table is deliberately structured to grow.
@@ -127,6 +136,13 @@ in the future — this table is deliberately structured to grow.
   `aggregate-data-entry-app`'s `title` is `Data Entry`, listed on the App Hub as just "Data
   Entry"), but `id` is the same UUID on both sides. Don't fabricate a description if the app
   genuinely isn't listed there.
+- **Offer git hooks and CI when an app has none, don't add them unprompted.** The
+  `create-app` templates make both opt-in (`--git-hooks`/`--ci`), so an app without them may
+  be that way on purpose. Say what's missing and what adding it involves (the template's
+  husky + lint-staged + commitlint setup; the `dhis2/workflows-platform@v2` lint/test
+  workflows), then ask. If you can't ask (unattended), don't add them — list them in the
+  summary as available. Migrating hooks or CI an app _already has_ is not covered by this
+  rule; that's the normal style-configs/CI migration.
 - **Offer App Hub CD setup when it's missing, don't add it unprompted** — unlike the other
   four tasks, this one changes how releases happen going forward (automatic, on every
   conventional-commit push to the default branch) and needs two things only the user can
@@ -147,6 +163,8 @@ in the future — this table is deliberately structured to grow.
 | Build/runtime error resolving a package that isn't declared as a direct dependency          | It was likely phantom-hoisted by yarn 1. Add it explicitly to `dependencies`/`devDependencies`, or add it to `publicHoistPattern` in `pnpm-workspace.yaml` if `@dhis2/app-shell` needs it directly.                                                            |
 | Import from a scoped subpackage fails (e.g. `@dhis2-ui/checkbox`, `@dhis2/ui-forms`)        | These have been consolidated into `@dhis2/ui`. Update the import rather than trying to hoist the old package.                                                                                                                                                  |
 | pnpm warns about ignored build scripts for a dependency                                     | Add the package to `onlyBuiltDependencies` (to allow it) or `ignoredBuiltDependencies` (to silence it) in `pnpm-workspace.yaml`, depending on whether the app actually needs that build step.                                                                  |
+| `pnpm install` fails with `ERR_PNPM_IGNORED_BUILDS` after pinning pnpm 11+                  | pnpm 11+ ignores `onlyBuiltDependencies`/`ignoredBuiltDependencies`. Replace them with an `allowBuilds:` map in `pnpm-workspace.yaml` (`<package>: true` to allow, `false` to deny). See `references/pnpm-migration.md` Step 3.                                |
+| `prettier -c .` (`pnpm lint`) fails on `pnpm-lock.yaml` right after an install              | pnpm rewrites the lockfile in its own format, which isn't Prettier's. Add a `.prettierignore` listing the lockfiles. See `references/pnpm-migration.md` Step 6.                                                                                                |
 | ESLint errors "Cannot find config @dhis2/config-eslint" after moving off `d2-style`         | Either it wasn't installed, or the old `.eslintrc.js` still exists alongside the new flat `eslint.config.mjs` and ESLint is confused about which to use — delete the old one. See `references/style-configs-migration.md`.                                     |
 | `stylelint`/`ls-lint` fails after moving off `d2-style`                                     | The app never had `stylelint`/`@ls-lint/ls-lint` as a direct dependency before — `cli-style` bundled and ran its own copies. Add the real tool as a devDependency, not just its `@dhis2/config-*` package. See `references/style-configs-migration.md` Step 2. |
 | A `dhis2/workflows-platform` job fails with "Cannot find module '@dhis2/cli-style'"         | That job (`lint.yml`, `lint-commits.yml`, or `lint-pr-title.yml`) is on `@v1` or the `pnpm` branch, which require `cli-style` — move it to `@v2`. See `references/ci-migration.md` Step 3.                                                                     |
