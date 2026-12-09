@@ -20,6 +20,30 @@ export type FieldValueOptions = {
     error?: string
 }
 
+export type Icon = { name?: string; color?: string }
+
+export type Option = {
+    code: string
+    value: string | number | boolean
+    text: string
+    description?: string
+    icon?: Icon
+    attributes?: Record<string, any>
+}
+
+export type OptionSet = {
+    options: Option[]
+    inputType: 'dropdown' | 'verticalRadiobuttons' | 'horizontalRadiobuttons'
+    viewType?: 'ICON' | 'ICON_WITH_COLOR'
+    emptyText?: string
+    attributes?: Record<string, any>
+}
+
+export type Unique = {
+    generatable: boolean
+    scope: 'entireSystem' | 'organisationUnit'
+}
+
 export type FieldMetadata = {
     name: string
     shortName: string
@@ -33,10 +57,23 @@ export type FieldMetadata = {
     displayInReports: boolean
     searchable?: boolean
     url?: string
-    optionSet?: any
-    icon?: any
-    unique?: any
+    optionSet?: OptionSet
+    icon?: Icon
+    unique?: Unique
     attributes?: Record<string, any> // custom attributes mapped in the configurator, keyed by plugin-side name
+    inherit?: boolean
+    minCharactersToSearch?: number
+    searchOperator?:
+        | 'LIKE'
+        | 'SW'
+        | 'EW'
+        | 'EQ'
+        | 'RANGE'
+        | 'GE'
+        | 'LE'
+        | 'NULL'
+        | '!NULL'
+    allowFutureDate?: boolean
 }
 
 export type FieldsMetadata = Record<string, FieldMetadata> // keyed by ALIAS
@@ -47,15 +84,41 @@ export type SetFieldValueProps = {
     options?: FieldValueOptions
 }
 
+// orgUnit and scheduledAt: Capture 107.10.1 and later
+export type ContextFieldId =
+    | 'orgUnit'
+    | 'enrolledAt'
+    | 'occurredAt'
+    | 'scheduledAt'
+    | 'geometry'
+
 export type SetContextFieldValueProps = {
-    fieldId: 'geometry' | 'occurredAt' | 'enrolledAt'
+    fieldId: ContextFieldId
     value: any
 }
 
-export type FormFieldPluginProps = {
-    orgUnitId: string
+export type OrgUnitValue = { id: string; name: string; path?: string } // an object, not an id
+
+export type FormFieldValues = {
+    orgUnit?: OrgUnitValue // the org unit set in the form: the one the record is saved under
+    [alias: string]: any // mapped aliases, plus the context values the form has
+}
+
+// Ids of the record being edited, Capture 107.10.1 and later. Which are set depends on the page.
+export type FormFieldPluginContextIds = {
+    ownerOrgUnitId?: string // enrollment owner; undefined on event programs and before enrollment
+    programId?: string
+    programStageId?: string
+    enrollmentId?: string
+    eventId?: string
+    teiId?: string
+}
+
+export type FormFieldPluginProps = FormFieldPluginContextIds & {
+    /** @deprecated Removed in Capture 107.10.1. Use `values.orgUnit?.id` or `ownerOrgUnitId`. */
+    orgUnitId?: string
     fieldsMetadata: FieldsMetadata
-    values: Record<string, any> // keyed by alias
+    values: FormFieldValues // keyed by alias
     errors: Record<string, string[]> // rules engine / validation output, keyed by alias
     warnings: Record<string, string[]>
     formSubmitted: boolean // true after the user has tried to save
@@ -107,10 +170,29 @@ Use `options` to drive validation display: `{ touched: true }` after user intera
 
 ### Context fields
 
-`setContextFieldValue` sets form-level values that aren't data elements: `occurredAt` (event
-date), `enrolledAt` (enrollment date), `geometry`. Only fields present in the current form work,
-and the profile widget treats `occurredAt`/`enrolledAt` as read-only. Capture ignores any
-`options` argument here.
+`setContextFieldValue` sets form-level values that aren't data elements: `orgUnit`,
+`occurredAt` (event date), `enrolledAt` (enrollment date), `scheduledAt`, `geometry`. Only fields
+present in the current form work, and the profile widget treats `occurredAt`/`enrolledAt` as
+read-only. Capture ignores any `options` argument here. `orgUnit` takes an object
+(`{ id, name, path? }`), not an id. Capture 107.10.1 also passes the current context values in
+`values` (`values.orgUnit`, `values.occurredAt`, …) next to the mapped aliases.
+
+### Org unit and record ids
+
+Capture 107.10.1 removed the `orgUnitId` prop (dhis2/capture-app#4745). It was the org unit
+selected in Capture. Replace it with one of:
+
+- **`values.orgUnit?.id`**: the org unit set in the form, the one the record is saved under. It is
+  present on every page, so this is the usual replacement.
+- **`ownerOrgUnitId`**: the enrollment owner, where the tracked entity currently belongs (changes
+  on transfer). Undefined on event programs and before an enrollment exists.
+
+To support Capture before 107.10.1 too, fall back to the old prop:
+`values.orgUnit?.id ?? orgUnitId`.
+
+The same release added the record ids `programId`, `programStageId`, `enrollmentId`, `eventId`
+and `teiId`. Which are set depends on the page: Capture's form field plugin docs have a table
+("What each page exposes"). None are set when registering a tracked entity without a program.
 
 ## Example
 
@@ -173,9 +255,10 @@ the plugin feel like a native field.
 
 ## Docs vs reality
 
-- **`dhis2/reference-form-field-plugin`'s `Plugin.types.ts` is out of date.** It has `id` in
-  field metadata (the host strips it), lacks `orgUnitId` and `viewMode`, and has `options` on
-  `setContextFieldValue` (ignored by the host). Use the types above.
-- `values` and `errors` only contain mapped aliases. You cannot read other form fields.
+- **`dhis2/reference-form-field-plugin`'s `Plugin.types.ts` predates Capture 107.10.1.** It still
+  has `orgUnitId`, the old context field list (no `orgUnit`/`scheduledAt`), no record ids, and
+  `any` for `optionSet`/`icon`/`unique`. Use the types above.
+- `values` contains mapped aliases and context values; `errors` and `warnings` only mapped
+  aliases. You cannot read other form fields.
 - The configuration is a **snapshot**. After program metadata changes, mappings can silently go
   stale until the program is re-saved in the Tracker Plugin Configurator.

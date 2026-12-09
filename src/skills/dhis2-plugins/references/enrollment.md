@@ -16,13 +16,29 @@ Source of truth: `dhis2/capture-app`
 export type EnrollmentPluginProps = {
     enrollmentId: string
     teiId: string // tracked entity id
-    orgUnitId: string
+    ownerOrgUnitId?: string // the enrollment owner; Capture 107.10.1 and later
+    /** @deprecated Removed in Capture 107.10.1. Use `ownerOrgUnitId`. */
+    orgUnitId?: string
     programId?: string
     programStageId?: string // set on add/edit event pages
     eventId?: string // set on the edit event page
     navigate: (path: string, scrollToTop?: boolean) => void
 }
 ```
+
+### Org unit
+
+Capture 107.10.1 replaced `orgUnitId` with `ownerOrgUnitId` (dhis2/capture-app#4745). Older
+Capture versions pass only `orgUnitId`, newer ones only `ownerOrgUnitId`, so read
+`ownerOrgUnitId ?? orgUnitId` to support both. They are not the same org unit:
+
+- `ownerOrgUnitId` is the **enrollment owner**, where the tracked entity currently belongs. It
+  changes when the tracked entity is transferred.
+- `orgUnitId` was the org unit **selected in Capture** (the `orgUnitId` in Capture's URL).
+
+Enrollment plugins don't get form `values`, so the owner is the only org unit they can read. A
+"back to working list" link built from it opens the owner's list, which can differ from the list
+the user came from.
 
 The plugin gets **IDs only**: no values, no metadata. Fetch what you need with
 `useDataQuery` (see the dhis2-apps skill, `references/data-fetching.md`). Use the tracker API:
@@ -53,9 +69,11 @@ elsewhere on the page (for example in the profile widget) is **not** pushed to t
 `navigate(path)` pushes a route inside Capture (react-router `history.push`) and scrolls to top
 unless `scrollToTop` is `false`. Paths are Capture's routes (check the Capture URL bar for the exact form on your version), for example:
 
-- `/?programId=${programId}&orgUnitId=${orgUnitId}`: program working list
+- `/?programId=${programId}&orgUnitId=${ownerOrgUnitId}`: program working list
 - `/enrollment?enrollmentId=${enrollmentId}`: enrollment dashboard
-- `/enrollmentEventEdit?eventId=${eventId}&orgUnitId=${orgUnitId}`: edit an event
+- `/enrollmentEventEdit?eventId=${eventId}&orgUnitId=${ownerOrgUnitId}`: edit an event
+
+(`orgUnitId` in these paths is Capture's URL parameter, not the plugin prop.)
 
 Use it instead of `window.location`: the plugin is in an iframe, so changing its own location
 does not move Capture.
