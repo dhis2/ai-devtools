@@ -115,7 +115,7 @@ export type FormFieldPluginContextIds = {
 }
 
 export type FormFieldPluginProps = FormFieldPluginContextIds & {
-    /** @deprecated Removed in Capture 107.10.1. Use `values.orgUnit?.id` or `ownerOrgUnitId`. */
+    /** @deprecated The top bar org unit; can be undefined. Use `values.orgUnit?.id` or `ownerOrgUnitId`. */
     orgUnitId?: string
     fieldsMetadata: FieldsMetadata
     values: FormFieldValues // keyed by alias
@@ -179,16 +179,25 @@ read-only. Capture ignores any `options` argument here. `orgUnit` takes an objec
 
 ### Org unit and record ids
 
-Capture 107.10.1 removed the `orgUnitId` prop (dhis2/capture-app#4745). It was the org unit
-selected in Capture. Replace it with one of:
+`orgUnitId` is deprecated and will be removed in a future major version of Capture. It is the org
+unit selected in Capture's top bar: the user's working context, not a form value, and undefined
+when no org unit is selected. Use one of these instead:
 
 - **`values.orgUnit?.id`**: the org unit set in the form, the one the record is saved under. It is
   present on every page, so this is the usual replacement.
 - **`ownerOrgUnitId`**: the enrollment owner, where the tracked entity currently belongs (changes
   on transfer). Undefined on event programs and before an enrollment exists.
 
-To support Capture before 107.10.1 too, fall back to the old prop:
-`values.orgUnit?.id ?? orgUnitId`.
+|                             | `orgUnitId` (deprecated) | `values.orgUnit`             |
+| --------------------------- | ------------------------ | ---------------------------- |
+| What it is                  | The top bar org unit     | The org unit set in the form |
+| Shape                       | An id                    | `{ id, name, path? }`        |
+| Follows the form's org unit | No                       | Yes                          |
+| Where the record is saved   | Not necessarily          | Yes                          |
+| Can be undefined            | Yes, when none selected  | Yes, until the user sets one |
+
+Capture before 107.10.1 has no `values.orgUnit`, so to support those versions fall back to the old
+prop: `values.orgUnit?.id ?? orgUnitId`.
 
 The same release added the record ids `programId`, `programStageId`, `enrollmentId`, `eventId`
 and `teiId`. Which are set depends on the page: Capture's form field plugin docs have a table
@@ -255,9 +264,6 @@ the plugin feel like a native field.
 
 ## Docs vs reality
 
-- **`dhis2/reference-form-field-plugin`'s `Plugin.types.ts` predates Capture 107.10.1.** It still
-  has `orgUnitId`, the old context field list (no `orgUnit`/`scheduledAt`), no record ids, and
-  `any` for `optionSet`/`icon`/`unique`. Use the types above.
 - `values` contains mapped aliases and context values; `errors` and `warnings` only mapped
   aliases. You cannot read other form fields.
 - The configuration is a **snapshot**. After program metadata changes, mappings can silently go

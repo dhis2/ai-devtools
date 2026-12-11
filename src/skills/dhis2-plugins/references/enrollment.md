@@ -17,7 +17,7 @@ export type EnrollmentPluginProps = {
     enrollmentId: string
     teiId: string // tracked entity id
     ownerOrgUnitId?: string // the enrollment owner; Capture 107.10.1 and later
-    /** @deprecated Removed in Capture 107.10.1. Use `ownerOrgUnitId`. */
+    /** @deprecated The top bar org unit; can be undefined. Use `ownerOrgUnitId`. */
     orgUnitId?: string
     programId?: string
     programStageId?: string // set on add/edit event pages
@@ -28,13 +28,14 @@ export type EnrollmentPluginProps = {
 
 ### Org unit
 
-Capture 107.10.1 replaced `orgUnitId` with `ownerOrgUnitId` (dhis2/capture-app#4745). Older
-Capture versions pass only `orgUnitId`, newer ones only `ownerOrgUnitId`, so read
-`ownerOrgUnitId ?? orgUnitId` to support both. They are not the same org unit:
+Use `ownerOrgUnitId`. `orgUnitId` is deprecated and will be removed in a future major version of
+Capture. Capture before 107.10.1 has no `ownerOrgUnitId`, so to support those versions read
+`ownerOrgUnitId ?? orgUnitId`. They are not the same org unit:
 
 - `ownerOrgUnitId` is the **enrollment owner**, where the tracked entity currently belongs. It
   changes when the tracked entity is transferred.
-- `orgUnitId` was the org unit **selected in Capture** (the `orgUnitId` in Capture's URL).
+- `orgUnitId` is the org unit **selected in Capture's top bar** (the `orgUnitId` in Capture's URL).
+  It is the user's working context, and it is undefined when no org unit is selected.
 
 Enrollment plugins don't get form `values`, so the owner is the only org unit they can read. A
 "back to working list" link built from it opens the owner's list, which can differ from the list
