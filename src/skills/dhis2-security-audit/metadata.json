@@ -1,0 +1,12 @@
+{
+    "version": "0.0.1",
+    "organization": "DHIS2",
+    "date": "December 2026",
+    "abstract": "Audits DHIS2 App Platform apps and plugins for security problems and App Hub security compliance. Detects third-party credentials in the bundle or in DataStore, direct calls to external services that should go through DHIS2 Routes, XSS sinks (including unreviewed LLM output), sensitive console logging, unencrypted or wrongly scoped DataStore config, missing authority checks, hardcoded instance URLs and metadata IDs, externally hosted assets, and vulnerable dependencies. Confirms every pattern match by reading the code, reports findings by severity with file and line, and applies fixes only when the user asks.",
+    "references": [
+        "https://developers.dhis2.org/docs/guides/apphub-guidelines",
+        "https://docs.dhis2.org/en/develop/using-the-api/dhis-core-version-master/route.html",
+        "https://docs.dhis2.org/en/develop/using-the-api/dhis-core-version-master/data-store.html",
+        "https://github.com/dhis2/app-runtime"
+    ]
+}

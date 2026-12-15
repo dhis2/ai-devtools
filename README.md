@@ -128,6 +128,25 @@ so this is treated as a behavioural migration rather than a routine bump:
 npx skills add dhis2/ai-devtools --skill calendar-upgrade
 ```
 
+## `@dhis2/skill-dhis2-security-audit`
+
+An AI skill for auditing a DHIS2 app or plugin for security problems and App Hub security
+compliance. It checks for third-party credentials in the bundle or the DataStore, external
+calls that should go through DHIS2 Routes, XSS sinks (including unreviewed LLM output),
+sensitive console logging, unencrypted or wrongly scoped DataStore config, missing authority
+checks, hardcoded instance URLs and metadata IDs, externally hosted assets, and vulnerable
+dependencies.
+
+Every pattern match is confirmed by reading the code before it is reported. The skill writes a
+report grouped by severity, with file and line for each finding and the DHIS2 fix, masks any
+secrets it finds, and changes code only for the findings the user picks.
+
+### Install
+
+```sh
+npx skills add dhis2/ai-devtools --skill dhis2-security-audit
+```
+
 ---
 
 ## Contributing

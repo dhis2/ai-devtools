@@ -1,0 +1,12 @@
+{
+    "name": "@dhis2/skill-dhis2-security-audit",
+    "version": "0.0.1",
+    "description": "AI skill for auditing DHIS2 apps and plugins for security issues and App Hub compliance",
+    "license": "BSD-3-Clause",
+    "publishConfig": {
+        "access": "public"
+    },
+    "exports": {
+        ".": "./SKILL.md"
+    }
+}

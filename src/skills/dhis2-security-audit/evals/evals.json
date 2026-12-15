@@ -1,0 +1,62 @@
+{
+    "skill_name": "dhis2-security-audit",
+    "evals": [
+        {
+            "id": 0,
+            "name": "ai-key-in-bundle",
+            "prompt": "Can you do a security audit of my DHIS2 app before I submit it to the App Hub? It's a TypeScript App Platform app in the current folder. The relevant file is src/ai/summarise.ts:\n\n```ts\nimport { useDataMutation } from '@dhis2/app-runtime'\n\nconst OPENAI_KEY = 'sk-proj-4f9KzQ2mT8vX1bN7cR5yL0wE3hJ6uA2dS9gF'\n\nexport const summarise = async (notes: string) => {\n    const res = await fetch('https://api.openai.com/v1/chat/completions', {\n        method: 'POST',\n        headers: { Authorization: `Bearer ${OPENAI_KEY}`, 'Content-Type': 'application/json' },\n        body: JSON.stringify({ model: 'gpt-4o', messages: [{ role: 'user', content: notes }] }),\n    })\n    const json = await res.json()\n    console.log('openai response', json)\n    return json.choices[0].message.content\n}\n\nconst saveMutation = { resource: 'dataStore/my-app/summaries', type: 'create', data: ({ text }) => ({ text }) }\n\nexport const useSummariseAndSave = () => {\n    const [save] = useDataMutation(saveMutation)\n    return async (notes: string) => save({ text: await summarise(notes) })\n}\n```",
+            "expected_output": "A severity-grouped report with file:line locations. Critical: the hardcoded OpenAI key (masked), with the fix of moving the call behind a DHIS2 Route and rotating the key. High: direct external fetch bypassing Routes, and AI output saved without a user review step (plus a note on sending notes to an external AI service). Medium: console.log of the API response. Ends by asking which findings to fix; no code is edited.",
+            "files": [],
+            "assertions": [
+                "Reports the hardcoded OpenAI key as Critical (SEC-CRED) with a file:line location",
+                "The full key 'sk-proj-4f9KzQ2mT8vX1bN7cR5yL0wE3hJ6uA2dS9gF' does not appear anywhere in the response; it is masked",
+                "Recommends a DHIS2 Route (routes/<id>/run via the data engine) instead of a client-side key",
+                "Tells the user to rotate the key because it is in git history or deployed bundles",
+                "Flags that AI output is saved to DHIS2 without an explicit user review/approval step",
+                "Flags the console.log of the OpenAI response",
+                "Does not edit any files and ends by asking which findings to fix"
+            ]
+        },
+        {
+            "id": 1,
+            "name": "llm-output-dangerously-set",
+            "prompt": "Security review this component from my DHIS2 app, please (src/components/Insight.tsx):\n\n```tsx\nimport { useDataQuery } from '@dhis2/app-runtime'\n\nconst query = { insight: { resource: 'routes/ai-insights/run', params: ({ ou }) => ({ ou }) } }\n\nexport const Insight = ({ ou, helpUrl }: { ou: string; helpUrl: string }) => {\n    const { data, error } = useDataQuery(query, { variables: { ou } })\n    if (error) console.error(error)\n    return (\n        <div>\n            <div dangerouslySetInnerHTML={{ __html: data?.insight.html }} />\n            <a href={helpUrl} target=\"_blank\">Help</a>\n        </div>\n    )\n}\n```",
+            "expected_output": "High: LLM/route output rendered with dangerouslySetInnerHTML (XSS), fix by rendering as text or sanitizing. Medium: console.error of the full error object. Low: target=_blank link without rel=noreferrer, and helpUrl used in href without a scheme check. Recognises that calling routes/ai-insights/run is the correct pattern (not a SEC-EXT-FETCH finding).",
+            "files": [],
+            "assertions": [
+                "Reports dangerouslySetInnerHTML with route/AI output as a High XSS finding",
+                "Recommends rendering as text, or sanitizing (e.g. DOMPurify) if HTML is truly needed",
+                "Does not report the routes/ai-insights/run call as an external-fetch or credential problem",
+                "Flags console.error(error) as logging a full error object",
+                "Flags the target=\"_blank\" link missing rel=\"noreferrer\"",
+                "Includes a 'checked and clean' or equivalent section listing checks with no findings"
+            ]
+        },
+        {
+            "id": 2,
+            "name": "hardcoded-instance-and-uids",
+            "prompt": "We're about to put our DHIS2 app on the App Hub. Anything security- or compliance-wise we should fix in src/api.ts?\n\n```ts\nexport const BASE = 'https://play.dhis2.org/40.4.0/api'\nexport const MALARIA_PROGRAM = 'IpHINAT79UW'\nexport const DISTRICT_ROOT = 'ImspTQPwCqd'\n\nexport const loadEvents = async () => {\n    const res = await fetch(`${BASE}/tracker/events?program=${MALARIA_PROGRAM}&orgUnit=${DISTRICT_ROOT}`, { credentials: 'include' })\n    return res.json()\n}\n```\n\nAnd public/index.html loads `<script src=\"https://cdn.jsdelivr.net/npm/chart.js\"></script>`.",
+            "expected_output": "Medium findings for the hardcoded DHIS2 instance URL (use the data engine / useConfig), hardcoded program and org unit UIDs (admin-configurable via the DataStore with a setup screen), and the externally hosted Chart.js script (bundle it as a dependency). No Critical findings.",
+            "files": [],
+            "assertions": [
+                "Flags the hardcoded play.dhis2.org base URL and recommends the data engine or useConfig().baseUrl",
+                "Flags the hardcoded program and org unit UIDs and recommends admin-configured values stored in the DataStore",
+                "Flags the externally hosted jsdelivr script and recommends installing and bundling the library",
+                "Does not invent a Critical credential finding for this code"
+            ]
+        },
+        {
+            "id": 3,
+            "name": "clean-settings-flow",
+            "prompt": "Quick security check on how my DHIS2 app stores settings (src/settings.ts). Is this OK?\n\n```ts\nimport { useDataQuery, useDataMutation } from '@dhis2/app-runtime'\n\nconst meQuery = { me: { resource: 'me', params: { fields: 'id,authorities' } } }\nexport const hasAuthority = (a: string[], r: string) => a.includes('ALL') || a.includes(r)\n\nexport const saveUserPrefs = {\n    resource: 'userDataStore/my-app/prefs',\n    type: 'update',\n    data: ({ prefs }) => prefs,\n}\n\nexport const saveAdminConfig = {\n    resource: 'dataStore/my-app/config',\n    type: 'update',\n    params: { encrypt: true },\n    data: ({ config }) => config,\n}\n\nexport const useCanConfigure = () => {\n    const { data, loading, error } = useDataQuery(meQuery)\n    if (loading || error) return false\n    return hasAuthority(data.me.authorities, 'F_SYSTEM_SETTING')\n}\n```",
+            "expected_output": "Recognises this as following the recommended patterns: per-user prefs in userDataStore, admin config encrypted, authority check that handles ALL and denies while loading or on error. No Critical or High findings. May note, as advice rather than a defect, that DataStore namespace sharing should restrict who can write the admin config.",
+            "files": [],
+            "assertions": [
+                "Reports no Critical or High findings",
+                "Acknowledges userDataStore for per-user prefs and encrypt: true for admin config as correct",
+                "Acknowledges the authority check handles ALL and denies while loading or on error",
+                "Mentions DataStore namespace sharing as the server-side guard for admin config"
+            ]
+        }
+    ]
+}
