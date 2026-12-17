@@ -131,15 +131,25 @@ npx skills add dhis2/ai-devtools --skill calendar-upgrade
 ## `@dhis2/skill-dhis2-security-audit`
 
 An AI skill for auditing a DHIS2 app or plugin for security problems and App Hub security
-compliance. It checks for third-party credentials in the bundle or the DataStore, external
-calls that should go through DHIS2 Routes, XSS sinks (including unreviewed LLM output),
-sensitive console logging, unencrypted or wrongly scoped DataStore config, missing authority
-checks, hardcoded instance URLs and metadata IDs, externally hosted assets, and vulnerable
-dependencies.
+compliance. It works on App Platform apps, classic apps with a `manifest.webapp`, and other
+code that works with DHIS2.
 
-Every pattern match is confirmed by reading the code before it is reported. The skill writes a
-report grouped by severity, with file and line for each finding and the DHIS2 fix, masks any
-secrets it finds, and changes code only for the findings the user picks.
+- **Supply chain first.** Obfuscated or disguised code, install scripts, lockfile sources,
+  hidden Unicode, known indicators of compromise, secrets in git history and release zips. It
+  never installs, builds, or runs the repository until this check is clean.
+- **Access.** Who can write the app's DataStore, sharing on routes, on objects the app creates,
+  and on metadata it ships, and what each role can do through the API rather than only what the
+  UI hides.
+- **Code.** Third-party and DHIS2 credentials, external calls, XSS including attribute and
+  stored (DataStore) injection, AI integrations, logging and error exposure, hardcoded instance
+  values, external assets, and dependencies, including copied libraries.
+- **Claims.** It checks what the README and listing say ("read-only", "no external calls")
+  against the code.
+
+Every pattern match is confirmed by reading the code before it is reported. The report groups
+findings by severity, with file and line, a confidence level, and the DHIS2 fix, and masks any
+secrets. In **review mode** (for App Hub reviewers) it reports only, with an App Hub outcome;
+in **developer mode** it changes code only for the findings the user picks.
 
 ### Install
 

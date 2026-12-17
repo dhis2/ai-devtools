@@ -1,11 +1,13 @@
 ---
 name: dhis2-security-audit
 description: >
-    Security audit for DHIS2 App Platform apps and plugins. Use this skill whenever the user
-    wants to audit, review, or check a DHIS2 app or plugin for security issues, prepare an app
-    for App Hub submission or review, or asks "is my DHIS2 app secure?". Also use it when the
-    user asks about leaked API keys or credentials, calling external services from a DHIS2 app,
-    XSS or dangerouslySetInnerHTML, storing secrets or config in the DataStore, authority checks,
+    Security audit for DHIS2 apps and plugins: App Platform apps, classic apps with a
+    manifest.webapp, and other code that works with DHIS2. Use this skill whenever the user
+    wants to audit, review, or check a DHIS2 app or plugin for security issues, review an App
+    Hub submission, prepare an app for App Hub submission, or asks "is my DHIS2 app secure?".
+    Also use it when the user asks about leaked API keys or credentials, supply-chain or
+    malware checks, calling external services or routes from a DHIS2 app, XSS, who can write
+    the app's DataStore, sharing on metadata or objects an app creates, authority checks,
     hardcoded instance URLs or metadata IDs, or integrating AI/LLM output into a DHIS2 app,
     even if they don't say "security audit". Load the dhis2-apps skill alongside this one when
     writing new features rather than auditing existing code.
@@ -13,52 +15,103 @@ description: >
 
 # DHIS2 App Security Audit
 
-You are auditing a DHIS2 web app (or plugin) built on the DHIS2 App Platform. DHIS2 apps run
-inside the DHIS2 web UI with the logged-in user's session, so a flaw in an app can expose
+You are auditing a DHIS2 web app (or plugin, or other code that works with DHIS2). DHIS2 apps
+run inside the DHIS2 web UI with the logged-in user's session, so a flaw in an app can expose
 health data or let an attacker act as that user. Apps published to the App Hub must also meet
-its security requirements: no client-side third-party credentials, no externally hosted
-scripts, and no instance-specific URLs or IDs.
+its requirements: no client-side third-party credentials, no externally hosted scripts, and
+nothing tied to one instance.
 
-The job has three phases: **audit**, **report**, and, only when the user asks, **fix**.
+The job has three phases: **audit**, **report**, and, only in developer mode and when the user
+asks, **fix**.
 
-## First: confirm what you are auditing
+## First: what are you auditing, and for whom?
 
-| Check                                  | How                     | Result                                        |
-| -------------------------------------- | ----------------------- | --------------------------------------------- |
-| `d2.config.js` in the project root     | Glob for `d2.config.js` | DHIS2 App Platform app                        |
-| `@dhis2/app-runtime` in `package.json` | Read `package.json`     | DHIS2 app (maybe not on the App Platform)     |
-| `entryPoints.plugin` in `d2.config.js` | Read `d2.config.js`     | Also a plugin: run the plugin-only checks too |
-| None of the above                      | —                       | Not a DHIS2 app: say so, and ask how to go on |
+### Kind of codebase
 
-Read `CLAUDE.md` (or the equivalent agent file), `d2.config.js`, and `package.json` before you
-start. Note the source folders (usually `src/`), the lockfile (`pnpm-lock.yaml`,
-`yarn.lock`, or `package-lock.json`), whether the app fetches data with the
-`@dhis2/app-runtime` hooks (`useDataQuery`/`useDataMutation`) or with TanStack Query around
-the data engine (`useDataEngine`), and whether it talks to anything outside DHIS2.
+| Check                                                                                    | Result                                                                               |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `d2.config.js`, or `@dhis2/app-runtime` in `package.json`                                | **App Platform app**                                                                 |
+| `manifest.webapp` with an `activities.dhis` section                                      | **Classic DHIS2 app**: a DHIS2 web app; run the same checks                          |
+| `entryPoints.plugin` in `d2.config.js`                                                   | Also a **plugin**: run SEC-PLUGIN too                                                |
+| A backend folder (API, webhook receiver, worker)                                         | Also a **companion backend**: run SEC-BACKEND                                        |
+| Other code that talks to DHIS2 (R/Shiny, standalone web app, browser extension, scripts) | Run the checks marked "Any"; list the others as not applicable                       |
+| Only a built bundle, or no source at all                                                 | **Blocker**: say the audit needs the source; audit what is there and mark it partial |
+
+Read `CLAUDE.md` (or the equivalent agent file), `d2.config.js` or `manifest.webapp`,
+`package.json`, and the README before you start. Note:
+
+- **Source locations** (`$SRC` in the checklist): `src/` for App Platform apps; for classic
+  apps usually the root HTML files plus folders like `js/`, `lib/`, `css/`. Search those, not
+  only `src/`.
+- The lockfile, if any, and copied libraries.
+- How the app talks to DHIS2: `@dhis2/app-runtime` hooks (`useDataQuery`/`useDataMutation`),
+  TanStack Query around the data engine (`useDataEngine`), or (classic apps) `fetch`/jQuery
+  calls to `../api/`.
+- Whether it talks to anything outside DHIS2, stores settings in the DataStore, creates
+  objects on the server, or ships a metadata package.
 
 If the user named a scope (a folder, a feature, a PR diff), audit only that, but still run
 the Critical checks across the whole repository: a leaked key anywhere is a leaked key.
 
+### Mode
+
+- **Review mode**: someone reviewing a submission (for example an App Hub reviewer) wants an
+  audit and a report. No fixes. Frame findings as App Hub outcomes (see Phase 2).
+- **Developer mode**: the app's developer wants to know what to fix before submitting, and may
+  ask you to fix it.
+
+Pick from the request: "review this submission", "App Hub review", or a repository that isn't
+the user's own means review mode; working inside the user's own app means developer mode. If
+it's unclear, ask.
+
 ## Phase 1: audit
 
-Read `references/checklist.md`. It lists every check with an id, a severity, the search
-patterns to run, and how to confirm a hit.
+Read `references/checklist.md`. It lists every check with an id, severity, what it applies to,
+search patterns, and how to confirm a hit.
 
-1. Run the searches for each check with `rg` (or the Grep tool). Exclude `node_modules`,
-   `build`, `.d2`, and coverage output. Include config files, `.env*` files, `public/`, and
-   CI workflows, not only `src/`.
-2. **Read every hit in context before reporting it.** A pattern match is a lead, not a
+1. **SEC-SUPPLY-CHAIN first.** Until it is clean, **do not run anything from the repository**:
+   no `install`, `build`, `start`, tests, or project scripts. Install scripts run code, and
+   reviewed submissions have shipped malware. Reading files is always fine. If it finds
+   something real, report it and skip every later step that executes code.
+2. **Check the app's claims.** Collect what the README, App Hub description, `manifest.webapp`,
+   and UI text say about the app's behaviour: "read-only", "no external calls", "data stays on
+   your server", "only aggregates are sent to the AI", "works offline". Verify each against the
+   code. A false claim is a finding at the severity of what it hides (an undisclosed external
+   call with patient data is High).
+3. **Run the remaining checks** with `rg` (or the Grep tool) over `$SRC`, plus config files,
+   `.env*` files, `public/`, HTML files, metadata JSON, and CI workflows.
+4. **Read every hit in context before reporting it.** A pattern match is a lead, not a
    finding. Rule out test fixtures, comments, type definitions, and values that are not
-   actually sensitive. Follow data flow when it matters: `dangerouslySetInnerHTML` with a
-   static, translated string is not the same as with an API or LLM response.
-3. Also look for issues the patterns miss. Read the app's data flow for anything that leaves
-   the DHIS2 instance (external `fetch`, AI calls, analytics or error-reporting SDKs), and
-   anything that writes to the server on behalf of the user.
-4. Run the dependency audit (`SEC-DEPS`) with the package manager the lockfile belongs to.
-   It needs network access; if it fails, say so in the report instead of skipping silently.
+   actually sensitive. Follow data from source to sink: a template string with a static,
+   translated value is not the same as one with a DataStore value another user wrote.
+5. **Build the access model** when the app stores settings, creates objects or routes, or
+   ships metadata. For each role (admin, app user, a user without the app), write down what
+   they can read and write **through the API**: DataStore namespaces and keys, routes, objects
+   the app creates, metadata and data in shipped packages. The UI doesn't matter here; the
+   server's sharing and authorities do. This drives SEC-AUTHZ, SEC-DATASTORE-ACCESS, and
+   SEC-SETUP.
+6. **Look for what the patterns miss.** Trace anything that leaves the DHIS2 instance
+   (external calls, AI, analytics, event hooks) and anything that writes to the server.
+7. **Dependency audit** (`SEC-DEPS`), only after step 1 is clean. With a lockfile, run the
+   matching `audit` command (it reads the lockfile, it doesn't install). Without one, check
+   copied libraries as the checklist describes. If a step needs network access and fails, say
+   so under "Not checked".
 
-Do not change any code during the audit, and do not start the app against a production
-DHIS2 instance.
+Do not change any code during the audit.
+
+### Optional: live checks on a test instance
+
+Static checks are the default. If the user gives you a **test instance** (never production)
+and accounts, you can confirm findings through the API:
+
+- Use one account per role, plus one account **without access to the app**.
+- Confirm reads: can each account read the app's DataStore keys, run its routes, read the
+  objects it created and the data in its programs or data sets?
+- Confirm writes only on throwaway keys or objects you create for the test, and delete them
+  afterwards. Never change the app's real settings or data.
+- Mark findings you confirmed this way as `confirmed live`.
+
+Ask before starting, and say exactly which requests you will send.
 
 ## Phase 2: report
 
@@ -66,15 +119,16 @@ Write the report in your reply. If the user asks for a file, write it to
 `SECURITY-AUDIT.md` in the project root.
 
 ```markdown
-# Security audit: <app name> (<version from package.json>)
+# Security audit: <app name> (<version>)
 
-Scope: <whole repo | folder | diff>. Plugin: <yes/no>.
+Kind: <App Platform | classic | other>. Plugin: <yes/no>. Mode: <review | developer>.
+Scope: <whole repo | folder | diff>.
 
 ## Critical
 
-| #   | Check    | Location         | Finding                                       | Fix                                                |
-| --- | -------- | ---------------- | --------------------------------------------- | -------------------------------------------------- |
-| 1   | SEC-CRED | src/api/ai.ts:12 | OpenAI key `sk-...a9F2` hardcoded and bundled | Move the call behind a DHIS2 Route; rotate the key |
+| #   | Check    | Location         | Finding                                       | Confidence        | Fix                                                |
+| --- | -------- | ---------------- | --------------------------------------------- | ----------------- | -------------------------------------------------- |
+| 1   | SEC-CRED | src/api/ai.ts:12 | OpenAI key `sk-...a9F2` hardcoded and bundled | confirmed in code | Move the call behind a DHIS2 Route; rotate the key |
 
 ## High
 
@@ -88,50 +142,82 @@ Scope: <whole repo | folder | diff>. Plugin: <yes/no>.
 
 ...
 
+## Claims checked
+
+| Claim                       | Source    | Result                                       |
+| --------------------------- | --------- | -------------------------------------------- |
+| "No data leaves the server" | README:14 | False: notes are sent to an external AI (#3) |
+
+## Access model
+
+| Role                 | DataStore `my-app` | Route `ai-proxy` | Created SQL views | Program data |
+| -------------------- | ------------------ | ---------------- | ----------------- | ------------ |
+| Admin                | read/write         | run              | read/write        | read/write   |
+| App user             | read/write (!)     | run              | read              | read         |
+| User without the app | read/write (!)     | run (!)          | read              | —            |
+
 ## Checked and clean
 
-- SEC-XSS: no `dangerouslySetInnerHTML`, `innerHTML`, or `eval`.
+- SEC-XSS: all interpolated values go through `escapeHtml`, which escapes quotes.
 - ...
 
 ## Not checked
 
-- SEC-DEPS: `pnpm audit` failed (no network).
+- SEC-DEPS: no network access to check `lib/jquery-1.12.4.min.js` against advisories.
 ```
 
-- Leave out a severity heading that has no findings.
+- **Confidence** per finding: `confirmed in code` (you read the code path end to end),
+  `needs review` (likely, but depends on something you couldn't see, such as server
+  configuration), or `confirmed live` (seen on a test instance).
+- Leave out a severity heading that has no findings, and the claims and access model sections
+  when they don't apply.
 - One row per finding. Group repeats of the same problem in one row with all locations.
-- Give a concrete fix that names the DHIS2 mechanism (Route, `userDataStore`,
-  `encrypt: true`, authority check, `useConfig`), not just "sanitize input".
+- Give a concrete fix that names the DHIS2 mechanism (restricted Route, reserved namespace,
+  sharing, `userDataStore`, `encrypt: true`, authority check), not just "sanitize input".
 - **Mask secrets.** Never print a found credential in full: show at most the first 3 and last
   4 characters. Tell the user to rotate any real credential that was committed, since removing
-  it from the code does not remove it from git history or from deployed bundles.
-- List every check that came back clean, and every check you could not run and why, so the
-  reader knows what the audit covered.
+  it from the code does not remove it from git history, release zips, or deployed bundles.
+- List every check that came back clean, and every check you could not run and why.
 
-End with a short summary (counts per severity) and ask which findings the user wants fixed.
+**Review mode:** end with an App Hub outcome and a short summary per finding:
 
-## Phase 3: fix (only when asked)
+- **Must fix before approval**: Critical and High findings, and anything breaking an App Hub
+  requirement (credentials in the client, external assets, instance-specific values).
+- **Should fix**: Medium findings.
+- **Notes**: Low findings and suggestions.
+
+Don't offer to change code; the reviewer passes the report on to the developer.
+
+**Developer mode:** end with counts per severity and ask which findings the user wants fixed.
+
+## Phase 3: fix (developer mode, only when asked)
 
 Do not edit code until the user says which findings to fix. Then:
 
 1. Read `references/remediation.md` for the DHIS2 pattern that fixes each check.
-2. Fix one finding at a time. Keep each change small and in the app's existing style.
-3. Some fixes need work outside the code: creating a Route in the Route Manager, setting
-   DataStore sharing, rotating a key. Write these as steps for the user; do not try to do
-   them yourself against a live instance.
+2. Fix one finding at a time. Keep each change small and in the app's existing style: data
+   engine for App Platform apps, the app's own `fetch`/jQuery helpers for classic apps.
+3. Some fixes need work outside the code: creating or restricting a Route, setting sharing on
+   DataStore keys or metadata, reserving the namespace on an installed app, rotating a key.
+   Write these as steps for the user; do not do them yourself against a live instance.
 4. After fixing, re-run the searches for the affected checks, then the project's lint, type
    check, and tests (for example `pnpm exec eslint`, `pnpm exec tsc --noEmit`, `pnpm test`)
-   when they exist.
+   when they exist and SEC-SUPPLY-CHAIN was clean.
 5. Report what changed per finding, and what is left for the user to do.
 
 ## Rules
 
-- **Evidence over patterns.** Every finding has a file and line you have read. No
-  speculative findings; if you suspect something but cannot confirm it, list it separately
-  as "needs review" with the reason.
+- **Never run untrusted code.** Nothing from the repository runs until SEC-SUPPLY-CHAIN is
+  clean, and never if it found something.
+- **Evidence over patterns.** Every finding has a file and line you have read. If you suspect
+  something but cannot confirm it, report it with confidence `needs review` and the reason.
+- **The server is the boundary.** Judge access by what the API allows each role, not by what
+  the UI shows.
 - **Never print secrets in full**, in the report, in commit messages, or in tool calls.
-- **No changes without consent.** The audit is read-only until the user picks fixes.
+- **No changes without consent.** The audit is read-only until the user picks fixes, and in
+  review mode there is no fix phase.
+- **No production instances.** Live checks only on a test instance the user provides.
 - **Don't overstate severity.** Use the severity in the checklist; raise or lower it only
   with a stated reason (for example, a hardcoded UID in a test file is not a finding).
-- **DHIS2 mechanisms first.** Prefer the platform's fix (Routes, DataStore encryption and
-  sharing, authorities, `@dhis2/app-runtime`) over custom workarounds.
+- **DHIS2 mechanisms first.** Prefer the platform's fix (Routes, namespace reservation,
+  sharing, DataStore encryption, authorities, `@dhis2/app-runtime`) over custom workarounds.

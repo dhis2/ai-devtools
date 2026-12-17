@@ -1,28 +1,69 @@
 # Remediation patterns
 
 Fixes for each check in `checklist.md`, using DHIS2 platform mechanisms. Read the app's
-existing code first and match its style (TypeScript or JavaScript, `useDataQuery` or a
-TanStack Query wrapper, etc.). Before using a hook, check its signature in
-`node_modules/@dhis2/app-runtime/`.
+existing code first and match its style:
 
-| Check          | Fix                                                                   |
-| -------------- | --------------------------------------------------------------------- |
-| SEC-CRED       | Move the call behind a DHIS2 Route; rotate the leaked credential      |
-| SEC-EXT-FETCH  | Call `routes/<id>/run` through the data engine                        |
-| SEC-XSS        | Render as text; sanitize only when HTML is truly needed               |
-| SEC-AI         | Review-then-save flow; plain-text rendering; disclose data sharing    |
-| SEC-DATASTORE  | `userDataStore` for per-user data; `encrypt: true`; namespace sharing |
-| SEC-AUTHZ      | Fetch `me.authorities`, check with `ALL`, hide until loaded           |
-| SEC-LOG        | Log status codes and messages, not payloads                           |
-| SEC-HARDCODE   | Data engine / `useConfig`; admin-configured IDs in the DataStore      |
-| SEC-EXT-ASSETS | Install the asset as a dependency and bundle it                       |
-| SEC-DEPS       | Upgrade or override to the fixed version                              |
-| SEC-PLUGIN     | Validate props; check `event.origin`                                  |
-| SEC-LINKS      | Add `rel="noreferrer"`                                                |
+- **App Platform apps:** TypeScript or JavaScript, `@dhis2/app-runtime` hooks or TanStack
+  Query around the data engine. Before using a hook, check its signature in
+  `node_modules/@dhis2/app-runtime/`.
+- **Classic apps:** plain JavaScript (often jQuery) calling `../api/` with the session cookie.
+  Use the app's existing request helper; don't add a framework.
+
+Payload shapes (sharing formats, route and event hook `auth` types, DataStore sharing) change
+between DHIS2 versions. Check them against the API docs or `@dhis2/api-types` for the versions
+the app supports.
+
+| Check                | Fix                                                                         |
+| -------------------- | --------------------------------------------------------------------------- |
+| SEC-SUPPLY-CHAIN     | No code fix: stop, don't run anything, escalate; rotate leaked secrets      |
+| SEC-CRED             | Move the call behind a restricted DHIS2 Route; rotate the credential        |
+| SEC-DHIS2-AUTH       | Use the DHIS2 session; no stored or shared DHIS2 credentials                |
+| SEC-DATASTORE-ACCESS | Reserve the namespace; set sharing on keys; treat values as untrusted       |
+| SEC-SETUP            | Admin group by `code`; closed public sharing; secrets in `auth`             |
+| SEC-AUTHZ            | Enforce with sharing and authorities on the server; UI checks on top        |
+| SEC-EXT-FETCH        | Call `routes/<id>/run`; restrict the route                                  |
+| SEC-XSS              | Text APIs or context-aware escaping; sanitize only when HTML is needed      |
+| SEC-AI               | Review-then-save; plain-text output; untrusted text marked as data          |
+| SEC-DATASTORE        | `userDataStore` for per-user data; `encrypt: true`; no wider copies         |
+| SEC-INPUT            | Typed parameters with an allowlist                                          |
+| SEC-LEAK             | Log status codes; show messages, not raw errors; request the fields used    |
+| SEC-HARDCODE         | Resolve at runtime; admin-configured settings                               |
+| SEC-EXT-ASSETS       | Install the asset as a dependency, or copy the official file, and bundle it |
+| SEC-DEPS             | Upgrade; replace copied libraries with official releases                    |
+| SEC-PLUGIN           | Validate props; check `event.origin`                                        |
+| SEC-BACKEND          | Fail fast on missing secrets; reject bad tokens; lock down endpoints        |
+| SEC-LINKS            | Add `rel="noreferrer"`                                                      |
+| SEC-GLOBALS          | Wrap scripts in a module or IIFE; rename clashing names                     |
 
 ---
 
-## SEC-CRED and SEC-EXT-FETCH: use a DHIS2 Route
+## SEC-SUPPLY-CHAIN: stop and escalate
+
+There is no code fix to offer for malicious code. In the report:
+
+1. List each suspicious file or entry with what you saw (for example "`public/fonts/x.woff2` is
+   JavaScript; `postinstall` runs it", or "`left-pad` resolves from a GitHub tarball").
+2. Tell the user not to install, build, run, or deploy the repository, and not to install the
+   app on any instance.
+3. Recommend escalating to whoever handles security for the review, and asking the submitter
+   to explain the files.
+
+Do not run, decode by executing, or "test" the suspicious code. Reading it as text is fine.
+
+For problems that are not malicious:
+
+- **Secrets in history or old zips:** rotate them first. Then the owner can rewrite history
+  (`git filter-repo`) and force-push, but treat the secret as public regardless: forks, clones,
+  and downloaded zips keep it.
+- **Release zip that doesn't match the source:** rebuild the zip from the tagged source in CI
+  and publish that one.
+- **Non-registry lockfile sources:** replace with the published npm package, or document why
+  a fork is needed and pin it to a commit hash.
+- **Install scripts in dependencies:** keep them only for packages that need them (native
+  builds); with pnpm, list the allowed ones in `onlyBuiltDependencies`.
+- **Hidden Unicode:** remove the characters; add an editor or lint rule that flags them.
+
+## SEC-CRED and SEC-EXT-FETCH: use a restricted DHIS2 Route
 
 A Route is a server-side proxy built into DHIS2. The administrator stores the upstream URL
 and credentials on the server (encrypted, not readable back through the API); the app calls
@@ -31,15 +72,17 @@ the route and never sees the credentials. Key rotation needs no app release.
 **Steps for the user** (outside the code; write these in your report, don't do them):
 
 1. Rotate the leaked credential with the third-party provider. Removing it from the code does
-   not remove it from git history or from bundles already installed on instances.
-2. Create a route in the Route Manager app or via the `routes` API: upstream URL, auth type
-   (for example `http-basic`, `api-token`, or `oauth2-client-credentials`), and an
+   not remove it from git history, release zips, or bundles already installed on instances.
+2. Create a route in the Route Manager app or via the `routes` API: upstream URL, credentials
+   in `auth` (for example `http-basic`, `api-token`, or `oauth2-client-credentials`), and an
    `authorities` list for who may call it. Remote upstreams must be allowed in the server
    configuration (`dhis.conf`); check the Route docs for the instance's DHIS2 version.
-3. Tell the app which route to use: a route code stored in the app's DataStore
-   configuration, not a hardcoded UID.
+3. **Restrict the route's sharing** to the app's users (a user group), with no public access.
+   A route anyone can run lets anyone use its credentials.
+4. Tell the app which route to use: a route code stored in the app's settings, not a
+   hardcoded UID.
 
-**Code change:**
+**Code change (App Platform):**
 
 ```typescript
 import { useDataEngine } from '@dhis2/app-runtime'
@@ -54,90 +97,153 @@ const { result } = await engine.query({
 })
 ```
 
+**Classic app:** `fetch(`../api/routes/${routeId}/run`, { credentials: 'include' })`.
+
 For a path below the upstream URL, append it after `run/` (for example
 `routes/${routeId}/run/v1/lookup`); check that the route was created with wildcard paths
 enabled. Remove the key from the code, from `.env*` files, and from any settings screen that
 collected it. Add committed `.env` files to `.gitignore`.
 
-## SEC-XSS: render as text
+If the app creates the route itself during setup, see SEC-SETUP for the payload.
 
-```tsx
-// Before
-<div dangerouslySetInnerHTML={{ __html: description }} />
+## SEC-DHIS2-AUTH: use the session
 
-// After: React escapes text content
-<p>{description}</p>
+In a DHIS2 web app, remove the login form and any stored DHIS2 credentials. DHIS2 handles
+sign-in; `@dhis2/app-runtime` (or a classic app's `../api/` requests) sends the user's
+session. Remove `Authorization: Basic` headers built for DHIS2 and any password kept in Redux,
+Zustand, Recoil, context, or a global variable.
+
+For code outside a DHIS2 web app that must sign in (R, Python, browser extensions):
+
+- Prefer a DHIS2 personal access token with only the authorities the tool needs, and an
+  expiry.
+- Store it with the OS keyring or the platform's secret store, never in a plain file the tool
+  writes (`credentials.rds`, a JSON config) or in `localStorage`.
+- Make clear in the UI that actions run with that user's permissions.
+
+Never give unauthenticated users access to DHIS2 through a shared account. If anonymous data
+collection is a requirement, it is an administrator decision about DHIS2's own mechanisms, not
+an app-level workaround.
+
+## SEC-DATASTORE-ACCESS: reserve the namespace and share keys
+
+**Reserve the namespace** so that only users with access to the app (and superusers) can use
+it:
+
+```js
+// d2.config.js (App Platform)
+const config = {
+    type: 'app',
+    name: 'my-app',
+    dataStoreNamespace: 'my-app',
+    // ...
+}
 ```
 
-If the content genuinely needs formatting (rich text from a trusted editor), sanitize with
-DOMPurify before rendering and keep the allowed tags small. For markdown, use a renderer that
-does not pass raw HTML through. Replace `eval`/`new Function` with explicit parsing (for
-example `JSON.parse`). For URLs from data, allow only `http:` and `https:`:
-
-```typescript
-const isSafeUrl = (value: string) => {
-    try {
-        return ['http:', 'https:'].includes(new URL(value).protocol)
-    } catch {
-        return false
+```json
+// manifest.webapp (classic)
+{
+    "activities": {
+        "dhis": {
+            "href": "*",
+            "namespace": "my-app"
+        }
     }
 }
 ```
 
-## SEC-AI: review before saving
+Reservation applies when the app is installed. Tell the user that existing installations need
+the new version installed, and that data already written by others should be checked.
 
-Show AI output for review and save only on an explicit user action. Render it as text.
+**Set sharing on keys the app creates** when only some users should change them (for example
+admin settings): after creating the key, set its sharing so the public has read-only (or no)
+access and an admin group has write. Use the DataStore sharing API for the DHIS2 versions the
+app supports, and add it to the setup step so new installations get it too.
 
-```tsx
-const [suggestion, setSuggestion] = useState<string | null>(null)
+**Treat values as untrusted** even after this: escape them when rendering (SEC-XSS), and
+validate settings that change behaviour (URLs, endpoints, ids) against an allowlist or format
+before using them.
 
-const handleGenerate = async () => {
-    const result = await generateSuggestion(input) // through a Route, see SEC-CRED
-    setSuggestion(result) // show for review, do not save yet
-}
+## SEC-SETUP: lock down what the app creates and ships
 
-return suggestion ? (
-    <>
-        <p>{suggestion}</p>
-        <Button primary onClick={() => save({ value: suggestion })}>
-            {i18n.t('Save')}
-        </Button>
-        <Button onClick={() => setSuggestion(null)}>{i18n.t('Discard')}</Button>
-    </>
-) : (
-    <Button onClick={handleGenerate}>{i18n.t('Generate')}</Button>
-)
-```
-
-When personal or patient data goes to an external AI service, add a visible notice in the UI
-before sending (what is sent, to whom), document it in the README, and suggest a local model
-for sensitive deployments.
-
-## SEC-DATASTORE: right store, encrypted, shared correctly
+Create an admin user group the app can find again by `code`, then share every object the app
+creates with that group only.
 
 ```typescript
-// Per-user settings → userDataStore (scoped to the current user)
-const saveUserSettings = {
-    resource: 'userDataStore/my-app/settings',
-    type: 'update' as const,
-    data: { theme: 'dark' },
-}
+const ADMIN_GROUP_CODE = 'MY_APP_ADMINS'
 
-// Sensitive internal config → encrypt at rest
-const saveConfig = {
-    resource: 'dataStore/my-app/config',
-    type: 'update' as const,
-    params: { encrypt: true },
-    data: config,
+const ensureAdminGroup = async (engine: DataEngine): Promise<string> => {
+    const { groups } = await engine.query({
+        groups: {
+            resource: 'userGroups',
+            params: { filter: `code:eq:${ADMIN_GROUP_CODE}`, fields: 'id' },
+        },
+    })
+    const existing = groups.userGroups[0]
+    if (existing) {
+        return existing.id
+    }
+
+    const { ids } = await engine.query({
+        ids: { resource: 'system/id', params: { limit: 1 } },
+    })
+    const id = ids.codes[0]
+    await engine.mutate({
+        resource: 'userGroups',
+        type: 'create',
+        data: {
+            id,
+            name: 'My App administrators',
+            code: ADMIN_GROUP_CODE,
+            users: [],
+        },
+    })
+    return id
 }
 ```
 
-Use `create` for a key that doesn't exist yet and `update` for one that does; keep the app's
-existing create/update logic. For admin-only configuration, tell the user to set sharing on
-the namespace (or its keys) so only admins can write it; the app-side authority check
-(SEC-AUTHZ) is a convenience, not the guard.
+```typescript
+// SQL views, event hooks, routes, and other objects the app creates
+const sharing = {
+    publicAccess: '--------', // or 'r-------' if every user must read it
+    userGroupAccesses: [{ id: adminGroupId, access: 'rw------' }],
+}
 
-## SEC-AUTHZ: check authorities
+// Event hook target: the token goes in `auth` (write-only, encrypted), not in `headers`
+const target = {
+    type: 'webhook',
+    url: `${apiUrl}/webhooks/dhis2`,
+    contentType: 'application/json',
+    auth: { type: 'api-token', token },
+}
+```
+
+Newer DHIS2 versions use `sharing: { public: '--------', userGroups: { [id]: { id, access } } }`;
+use the format the supported versions accept.
+
+Also:
+
+- **Routes:** share them with the app's user group only, never public; put credentials in
+  `auth`.
+- **Metadata packages:** set `publicAccess`/`sharing.public` to the least each object needs
+  (often `r-------` for metadata and no public data access); give data write through user
+  groups. Remove user roles from the package, or keep their authorities to what the app needs.
+  Document which groups an admin must assign after import.
+- **Idempotent setup:** before recreating an object, fetch it and compare the fields that
+  matter (URL, sharing). Recreate only when they differ. Secrets in `auth` are not returned,
+  so don't compare them.
+- **Visible errors:** show setup errors to the admin (`useAlert`, a `NoticeBox`, or the classic
+  app's own message area), not only in the console.
+- **Steps for the user:** add the right people to the admin group in the Users app; fix sharing
+  on objects the app already created openly; rotate any token that was stored in `headers`.
+- **Documentation:** say in the UI and README what data each hook or integration sends, and
+  where.
+
+## SEC-AUTHZ: enforce on the server, check in the UI
+
+The server enforces; the UI only reflects it. First fix sharing and authorities on what the
+app writes (SEC-SETUP, SEC-DATASTORE-ACCESS), so that the API refuses what a role shouldn't
+do. Then gate the UI:
 
 ```typescript
 const meQuery = {
@@ -163,13 +269,179 @@ return canConfigure ? <SetupScreen /> : <NoticeBox>{i18n.t('...')}</NoticeBox>
 
 If the app uses TanStack Query around the data engine (often through a wrapper such as
 `useApiDataQuery`), fetch `me` with that wrapper and keep the same logic: deny while
-`isLoading` and on `error`.
+`isLoading` and on `error`. Classic apps fetch `../api/me?fields=id,username,authorities`.
 
 Use the authority the feature actually needs (for example `F_SYSTEM_SETTING`, or the
 authority the related server endpoint checks); find it in the `dhis2-core` source when
 unsure. Deny on error and while loading.
 
-## SEC-LOG: log identifiers, not payloads
+Match authorities exactly (`includes`), never by prefix. Keep the check in one small helper
+and add unit tests for each case: has the authority, has `ALL`, lacks it, and loading or
+error. When fixing an inverted or fall-through check, write the tests first.
+
+## SEC-XSS: render as text, or escape for the context
+
+**React and other frameworks:** render values as text; frameworks escape text content.
+
+```tsx
+// Before
+<div dangerouslySetInnerHTML={{ __html: description }} />
+
+// After
+<p>{description}</p>
+```
+
+**Template-string HTML (classic apps):** build elements with DOM APIs and set `textContent`
+and attributes through properties, or escape every interpolated value for its context.
+
+```js
+// Before
+row.innerHTML = `<td>${name}</td><td><input value="${note}"></td>`
+
+// After: DOM APIs, no parsing of untrusted text
+const nameCell = document.createElement('td')
+nameCell.textContent = name
+const input = document.createElement('input')
+input.value = note
+```
+
+When template strings stay, use one escape helper for HTML text and quoted attributes, and
+use it on every value:
+
+```js
+const escapeHtml = (value) =>
+    String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+
+row.innerHTML = `<td>${escapeHtml(name)}</td><td><input value="${escapeHtml(note)}"></td>`
+```
+
+Escaping for HTML is not enough in every context:
+
+- **URLs** (`href`, `src`): allow only `http:` and `https:` (or relative paths), then escape:
+
+    ```js
+    const isSafeUrl = (value) => {
+        try {
+            return ['http:', 'https:'].includes(
+                new URL(value, location.href).protocol
+            )
+        } catch {
+            return false
+        }
+    }
+    ```
+
+- **CSS** (`style="background:${color}"`): validate against a strict format, for example
+  `/^#[0-9a-f]{3,8}$/i` for colours, or set `element.style.backgroundColor` from a validated
+  value.
+- **Event handler attributes** (`onclick="f('${id}')"`): don't build them from data. Use
+  `addEventListener` and `data-*` attributes set through `dataset`.
+
+If content genuinely needs HTML (rich text from a trusted editor), sanitize with DOMPurify and
+keep the allowed tags small. For markdown, use a renderer that doesn't pass raw HTML through.
+Replace `eval`/`new Function` with explicit parsing (for example `JSON.parse`).
+
+## SEC-AI: review before saving, and keep untrusted text as data
+
+Show AI output for review and save only on an explicit user action. Render it as text.
+
+```tsx
+const [suggestion, setSuggestion] = useState<string | null>(null)
+
+const handleGenerate = async () => {
+    const result = await generateSuggestion(input) // through a restricted Route, see SEC-CRED
+    setSuggestion(result) // show for review, do not save yet
+}
+
+return suggestion ? (
+    <>
+        <p>{suggestion}</p>
+        <Button primary onClick={() => save({ value: suggestion })}>
+            {i18n.t('Save')}
+        </Button>
+        <Button onClick={() => setSuggestion(null)}>{i18n.t('Discard')}</Button>
+    </>
+) : (
+    <Button onClick={handleGenerate}>{i18n.t('Generate')}</Button>
+)
+```
+
+The same applies to background features such as auto-translation: show the result and let
+the user accept it before it is saved.
+
+**Prompt injection:** keep instructions and outside text apart. Put untrusted text in a
+clearly delimited data section and tell the model to treat it as data. More important, don't
+let model output trigger actions on its own: no writes, tool calls, or API requests from model
+output without the user's approval, and validate any structured output (ids, fields) against
+what the user is allowed to do.
+
+**Where data goes:** keep AI settings (endpoint, provider, model) admin-only (see
+SEC-DATASTORE-ACCESS), or better, fixed in a Route the admin controls.
+
+When personal or patient data goes to an external AI service, add a visible notice in the UI
+before sending (what is sent, to whom), document it in the README, and suggest a local model
+for sensitive deployments. Send the smallest input that works: aggregates or summaries rather
+than records, and only the fields the prompt needs. Name the provider and hosting in the UI,
+and say that actions run with the user's DHIS2 permissions.
+
+## SEC-DATASTORE: right store, encrypted, no wider copies
+
+```typescript
+// Per-user settings → userDataStore (scoped to the current user)
+const saveUserSettings = {
+    resource: 'userDataStore/my-app/settings',
+    type: 'update' as const,
+    data: { theme: 'dark' },
+}
+
+// Sensitive internal config → encrypt at rest
+const saveConfig = {
+    resource: 'dataStore/my-app/config',
+    type: 'update' as const,
+    params: { encrypt: true },
+    data: config,
+}
+```
+
+Use `create` for a key that doesn't exist yet and `update` for one that does; keep the app's
+existing create/update logic.
+
+For copies of metadata or data (backups, caches), store them where they get the same
+protection as the originals: keys shared only with the users who could read the originals,
+`userDataStore` for per-user copies, or don't copy at all.
+
+## SEC-INPUT: typed parameters with an allowlist
+
+```typescript
+// Before: any key in the string becomes a query parameter
+filterQuery.split('&').forEach((pair) => {
+    const [key, value] = pair.split('=')
+    params[key] = value
+})
+
+// After: keep filters as typed state and copy only known keys
+const ALLOWED_FILTERS = ['auditType', 'createdBy', 'uid'] as const
+type Filters = Partial<Record<(typeof ALLOWED_FILTERS)[number], string>>
+
+const toParams = (filters: Filters) =>
+    Object.fromEntries(
+        ALLOWED_FILTERS.filter((key) => filters[key]).map((key) => [
+            key,
+            filters[key],
+        ])
+    )
+```
+
+Validate ids from the URL as DHIS2 UIDs (`/^[A-Za-z][A-Za-z0-9]{10}$/`) before using them, pick
+resources and SQL views from a fixed map rather than from the URL, and encode values put into
+URLs (`encodeURIComponent`) in classic apps.
+
+## SEC-LEAK: log identifiers, show messages
 
 ```typescript
 // Before
@@ -184,10 +456,23 @@ The data engine throws a `FetchError`: `type` (`network`, `access`, `aborted`, `
 `message`, and `details`, which is the server's JSON error body. The HTTP status is under
 `details` (`httpStatusCode`, `httpStatus`); there's no top-level `httpStatus`. This is the same
 whether the app uses `useDataQuery`/`useDataMutation` or calls the data engine inside TanStack
-Query (`useQuery`/`useMutation` `error` and `onError`).
+Query (`useQuery`/`useMutation` `error` and `onError`). In classic apps, log `response.status`
+(or `jqXHR.status`), not `responseText`.
 
-Remove debug logging of responses. Show errors to the user with `useAlert` or a `NoticeBox`
-instead of only logging them.
+Show a message, not the raw error:
+
+```tsx
+// Before
+<pre>{JSON.stringify(error.details, null, 2)}</pre>
+
+// After
+<NoticeBox error title={i18n.t('Could not load audits')}>
+    {i18n.t('Try again, or contact your administrator.')}
+</NoticeBox>
+```
+
+If support needs the details, offer a "Copy details" button instead of rendering them.
+Replace `fields: '*'` and `fields: ':all'` with the fields the code uses.
 
 ## SEC-HARDCODE: resolve at runtime
 
@@ -199,21 +484,33 @@ const res = await fetch('https://play.dhis2.org/40/api/dataElements')
 const { de } = await engine.query({ de: { resource: 'dataElements' } })
 ```
 
-When a raw URL is needed (for example a link to another DHIS2 app), build it from
-`useConfig().baseUrl`. Move metadata UIDs into an admin-configured DataStore entry, with a
-setup screen that uses DHIS2 pickers, and show a clear message when the configuration is
-missing. External service URLs belong in a Route, or in configuration with an empty default.
+Classic apps use relative paths (`../api/dataElements`). When a raw URL is needed (for
+example a link to another DHIS2 app), build it from `useConfig().baseUrl`.
+
+Move metadata UIDs, org unit levels, and country defaults into admin-configured settings in
+the DataStore, with a setup screen that uses DHIS2 pickers, and show a clear message when the
+configuration is missing. Read org unit levels from `organisationUnitLevels` instead of
+assuming numbers. Make branding configurable, or default to neutral DHIS2 styling. External
+service URLs belong in a Route, or in configuration with an empty default.
 
 ## SEC-EXT-ASSETS: bundle it
 
-Install the library or font as a dependency (`pnpm add <pkg>`, or `@fontsource/<font>`) and
-import it, then remove the `<script>`, `<link>`, or `@import` tag.
+App Platform: install the library or font as a dependency (`pnpm add <pkg>`, or
+`@fontsource/<font>`) and import it. Classic: copy the official release file into the app
+(and record its version and source), then remove the `<script>`, `<link>`, or `@import` tag.
 
-## SEC-DEPS: upgrade
+## SEC-DEPS: upgrade and replace copied libraries
 
 Upgrade the direct dependency to a fixed version. For a transitive dependency with no fixed
 parent release, use `pnpm.overrides` (pnpm), `resolutions` (Yarn), or `overrides` (npm), then
 reinstall and run the build and tests. Note any breaking-change risk in the report.
+
+For copied libraries: replace each with the official release of a fixed version (or an npm
+dependency if the app has a build step), and keep a list of what was copied, from where, and
+which version, for example in the README. Commit a lockfile when there is a `package.json`.
+
+Remove dependencies that are never imported, keep one library per job, and remove
+`--no-verify` from the build script (fix what the validation reports instead).
 
 ## SEC-PLUGIN: validate input
 
@@ -231,6 +528,21 @@ window.addEventListener('message', (event) => {
 
 Prefer the props the App Platform passes over raw `postMessage`.
 
+## SEC-BACKEND: basics
+
+Report these as recommendations for the backend's maintainers; a full backend review is out of
+scope.
+
+- Load required secrets through one settings object that refuses to start when they are
+  missing or too short.
+- Reject invalid or expired tokens with 401; never fall back to anonymous.
+- Restrict write and delete endpoints to the right role; rate-limit login.
+- Turn off API docs in production; set request size and page size limits.
+- Use `secrets` / `crypto.randomUUID` for ids and tokens.
+- Don't print tokens or DHIS2 credentials; require secrets in compose files with no defaults,
+  and don't publish the database port.
+- Replace unmaintained or vulnerable auth libraries.
+
 ## SEC-LINKS: add rel
 
 ```tsx
@@ -240,3 +552,19 @@ Prefer the props the App Platform passes over raw `postMessage`.
 ```
 
 For `window.open(url, '_blank', 'noopener,noreferrer')`.
+
+## SEC-GLOBALS: keep names out of `window`
+
+Load scripts as modules (`<script type="module">`), or wrap each script in an IIFE so its
+top-level names stay local:
+
+```js
+;(() => {
+    const performanceReport = () => {
+        /* ... */
+    }
+    // ...
+})()
+```
+
+Rename functions that clash with browser globals (`performance` → `showPerformance`).
