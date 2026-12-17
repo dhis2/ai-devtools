@@ -32,7 +32,9 @@ The job has three phases: **audit**, **report**, and, only when the user asks, *
 
 Read `CLAUDE.md` (or the equivalent agent file), `d2.config.js`, and `package.json` before you
 start. Note the source folders (usually `src/`), the lockfile (`pnpm-lock.yaml`,
-`yarn.lock`, or `package-lock.json`), and whether the app talks to anything outside DHIS2.
+`yarn.lock`, or `package-lock.json`), whether the app fetches data with the
+`@dhis2/app-runtime` hooks (`useDataQuery`/`useDataMutation`) or with TanStack Query around
+the data engine (`useDataEngine`), and whether it talks to anything outside DHIS2.
 
 If the user named a scope (a folder, a feature, a PR diff), audit only that, but still run
 the Critical checks across the whole repository: a leaked key anywhere is a leaked key.

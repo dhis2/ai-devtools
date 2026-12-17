@@ -161,6 +161,10 @@ const canConfigure =
 return canConfigure ? <SetupScreen /> : <NoticeBox>{i18n.t('...')}</NoticeBox>
 ```
 
+If the app uses TanStack Query around the data engine (often through a wrapper such as
+`useApiDataQuery`), fetch `me` with that wrapper and keep the same logic: deny while
+`isLoading` and on `error`.
+
 Use the authority the feature actually needs (for example `F_SYSTEM_SETTING`, or the
 authority the related server endpoint checks); find it in the `dhis2-core` source when
 unsure. Deny on error and while loading.
@@ -173,8 +177,14 @@ console.error('Save failed', error)
 console.log('Response', data)
 
 // After
-console.error('Save failed:', error.details?.httpStatusCode ?? error.message)
+console.error('Save failed:', error.type, error.details?.httpStatusCode)
 ```
+
+The data engine throws a `FetchError`: `type` (`network`, `access`, `aborted`, `unknown`),
+`message`, and `details`, which is the server's JSON error body. The HTTP status is under
+`details` (`httpStatusCode`, `httpStatus`); there's no top-level `httpStatus`. This is the same
+whether the app uses `useDataQuery`/`useDataMutation` or calls the data engine inside TanStack
+Query (`useQuery`/`useMutation` `error` and `onError`).
 
 Remove debug logging of responses. Show errors to the user with `useAlert` or a `NoticeBox`
 instead of only logging them.

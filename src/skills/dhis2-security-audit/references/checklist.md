@@ -144,9 +144,12 @@ API responses and full error objects can contain patient or user data.
 rg -n -e 'console\.(log|info|debug|warn|error|table|dir)\(' src
 ```
 
-Confirm: the logged value is an API response, a data object, or a full error (which may
-carry the request payload). Logging `error.httpStatus` / a message string is fine. Leftover
-debug logs of static strings are not a security finding.
+Confirm: the logged value is an API response, a data object, or a full error. Errors from the
+`@dhis2/app-runtime` data engine (through `useDataQuery`/`useDataMutation`, or `engine.query`/
+`engine.mutate` inside a TanStack Query function) are `FetchError`s whose `details` is the
+server's response body, so logging the whole error, or `error.details`, is a finding. Logging
+`error.type`, `error.details?.httpStatusCode`, or a fixed message is fine. Leftover debug logs
+of static strings are not a security finding.
 
 ## SEC-HARDCODE: instance-specific values (Medium)
 
