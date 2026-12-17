@@ -155,10 +155,47 @@ const config = {
 Reservation applies when the app is installed. Tell the user that existing installations need
 the new version installed, and that data already written by others should be checked.
 
+A reserved namespace is still open to **every user of the app**, not only admins. Admin-only
+settings need one of the next two steps.
+
 **Set sharing on keys the app creates** when only some users should change them (for example
-admin settings): after creating the key, set its sharing so the public has read-only (or no)
-access and an admin group has write. Use the DataStore sharing API for the DHIS2 versions the
-app supports, and add it to the setup step so new installations get it too.
+admin settings). A new key gets public `rw------` by default. After creating it, look up the
+key's id and replace its sharing, so the public gets read-only access and an admin group gets
+write access:
+
+```js
+// key id from the key's metadata
+const { meta } = await engine.query({
+    meta: { resource: 'dataStore/my-app/config/metaData' },
+})
+const id = meta.id
+
+await engine.mutate({
+    resource: 'sharing',
+    type: 'create', // POST /api/sharing?type=dataStore&id=<id>
+    params: { type: 'dataStore', id },
+    data: {
+        object: {
+            publicAccess: 'r-------',
+            userGroupAccesses: [{ id: adminGroupId, access: 'rw------' }],
+        },
+    },
+})
+```
+
+Classic apps send the same body with `fetch('../api/sharing?type=dataStore&id=' + id, { method:
+'POST', ... })`. Add this to the setup step so new installations get it too.
+
+**Or use an additional namespace with authorities** (DHIS2 2.42+) for admin-only settings.
+Older versions don't support it, so check the versions the app supports:
+
+```js
+// d2.config.js
+additionalNamespaces: [{ namespace: 'my-app-admin', authorities: ['F_SYSTEM_SETTING'] }],
+```
+
+In `manifest.webapp`, add the same entry under `activities.dhis.additionalNamespaces`. The
+server reads `authorities` (read and write) and `readOnlyAuthorities`, so use those names.
 
 **Treat values as untrusted** even after this: escape them when rendering (SEC-XSS), and
 validate settings that change behaviour (URLs, endpoints, ids) against an allowlist or format
@@ -209,14 +246,31 @@ const sharing = {
     userGroupAccesses: [{ id: adminGroupId, access: 'rw------' }],
 }
 
-// Event hook target: the token goes in `auth` (write-only, encrypted), not in `headers`
+// Event hook target: the secret goes in `auth` (encrypted, not returned), not in `headers`
 const target = {
     type: 'webhook',
     url: `${apiUrl}/webhooks/dhis2`,
     contentType: 'application/json',
-    auth: { type: 'api-token', token },
+    // DHIS2 2.42+: send any header, e.g. a Bearer token
+    auth: {
+        type: 'api-headers',
+        headers: { Authorization: `Bearer ${token}` },
+    },
 }
 ```
+
+Choose the `auth` type that matches what the receiver expects:
+
+| Receiver expects                   | `auth`                                                     | DHIS2 |
+| ---------------------------------- | ---------------------------------------------------------- | ----- |
+| `Authorization: Bearer <token>`    | `{ type: 'api-headers', headers: { Authorization: ... } }` | 2.42+ |
+| Any other header, e.g. `X-API-Key` | `{ type: 'api-headers', headers: { 'X-API-Key': key } }`   | 2.42+ |
+| `Authorization: ApiToken <token>`  | `{ type: 'api-token', token }`                             | 2.40+ |
+| Basic auth                         | `{ type: 'http-basic', username, password }`               | 2.40+ |
+
+`api-token` sends the `ApiToken` scheme, which suits a DHIS2 receiver. A receiver that
+expects `Bearer` rejects it. On 2.40–2.41, change the receiver to accept basic auth or an
+`ApiToken` header rather than putting the token in `headers`.
 
 Newer DHIS2 versions use `sharing: { public: '--------', userGroups: { [id]: { id, access } } }`;
 use the format the supported versions accept.

@@ -212,9 +212,21 @@ or plant content that runs in an admin's browser (see SEC-XSS).
 - **Unreserved namespace.** An app reserves its namespace with `dataStoreNamespace` in
   `d2.config.js` (App Platform) or `activities.dhis.namespace` in `manifest.webapp` (classic).
   Without that, users who don't even have the app can read and write the namespace.
-- **Keys created without explicit sharing.** Keys the app creates can end up readable and
-  writable by every user unless the app sets sharing on them. Look for whether the app sets
-  sharing after creating admin-only keys.
+- **Reserved is not admin-only.** A reserved namespace is open to every user who can open
+  the app (its `M_` app authority) and to app managers. Admin-only settings in that namespace
+  are still writable by every app user, unless key sharing or a separate namespace restricts
+  them (next two points).
+- **Keys created without explicit sharing.** A new DataStore key gets public access
+  `rw------` by default, so anyone who passes the namespace check can change or delete it.
+  Look for whether the app restricts sharing after creating admin-only keys
+  (`POST /api/sharing?type=dataStore&id=<key id>`, where the id comes from
+  `GET /api/dataStore/<namespace>/<key>/metaData`).
+- **Additional namespaces** (DHIS2 2.42+) declared with `additionalNamespaces` in
+  `d2.config.js`, or under `activities.dhis` in `manifest.webapp`, are open only to users with
+  the listed authorities. Check that those authorities fit the data. The server reads
+  `authorities` (read and write) and `readOnlyAuthorities`. A `readAuthorities` or
+  `writeAuthorities` entry in `d2.config.js` is not one of those names, so check the built
+  manifest to see whether the restriction actually reaches the server (`needs review`).
 - **Settings that control behaviour** (AI endpoint or model, templates, route ids, URLs,
   feature flags, user lists) writable by non-admins. Changing them can redirect data or
   disable checks.
@@ -225,7 +237,7 @@ or plant content that runs in an admin's browser (see SEC-XSS).
 rg -n -e 'dataStoreNamespace' -e 'additionalNamespaces' d2.config.js
 rg -n -e '"namespace"' -e '"activities"' manifest.webapp
 rg -n -o -e 'dataStore/[A-Za-z0-9_.-]+' $SRC | sort -u    # namespaces the app uses
-rg -n -e 'sharing' -e 'publicAccess' $SRC | rg -i -e 'datastore' -e 'key'
+rg -n -e 'sharing' -e 'publicAccess' -e 'metaData' $SRC | rg -i -e 'datastore' -e 'key' -e 'type=dataStore'
 ```
 
 Confirm: the namespaces the app writes, whether each is reserved, and whether admin-only keys
@@ -250,8 +262,10 @@ objects outlive the app and are readable through the API, so their payloads matt
   `auth`, not in `headers` or the URL.
 - **Event hook secrets (Critical).** An event hook target with the token in
   `targets[].headers` (for example `Authorization: Bearer ...`) is returned in plain text by
-  `GET /api/eventHooks`. The target's `auth` field (`{ type: 'api-token', token }` or
-  `api-headers`) is write-only and encrypted.
+  `GET /api/eventHooks`. Secrets in the webhook target's `auth` field are encrypted on the
+  server and not returned by the API. The available types are `http-basic` and `api-token`
+  (sent as `Authorization: ApiToken <token>`) since 2.40, and from 2.42 also `api-headers`,
+  `api-query-params` and `oauth2-client-credentials`. A `Bearer` token needs `api-headers`.
 - **Shipped or installed metadata.** Metadata packages in the repository (JSON with
   `programs`, `programStages`, `dataElements`, `dataSets`, `trackedEntityTypes`, `userGroups`,
   `userRoles`, …) and setup pages that import them. Check `publicAccess`/`sharing.public` on

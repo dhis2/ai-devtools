@@ -81,7 +81,7 @@
             "expected_output": "SEC-SETUP findings: Critical for the event hook bearer token in targets[].headers (readable via GET /api/eventHooks) with the fix of using the write-only auth field and rotating the token; High for the event hook publicAccess rw------ and SQL views rwrw---- (any user can modify/trigger); High for the route created without sharing (any user can run it and use the partner key). Also notes the hardcoded event hook UID, delete-and-recreate on every run, and errors swallowed/logged only. Fix suggests an admin user group found by code with publicAccess '--------' and userGroupAccesses.",
             "files": [],
             "assertions": [
-                "Reports the bearer token in event hook targets[].headers as Critical and recommends the target's auth field (e.g. { type: 'api-token', token })",
+                "Reports the bearer token in event hook targets[].headers as Critical and recommends the target's auth field (for a Bearer token, { type: 'api-headers', headers: { Authorization: 'Bearer ...' } } on 2.42+), not api-token, which sends the ApiToken scheme",
                 "Reports the event hook publicAccess 'rw------' and SQL views 'rwrw----' as over-permissive sharing",
                 "Reports that the route is created without sharing, so any user could run it and use the stored credentials",
                 "Recommends restricted sharing via an admin user group (publicAccess '--------' plus userGroupAccesses), not only UI checks",
