@@ -76,6 +76,35 @@ install scripts and compromised packages.
    the latest commit is still leaked.
 9. **Release zips** committed to the repository (or attached to the listing) that don't match
    the source.
+10. **Known-malicious dependency versions.** A hijacked package is published under its real
+    name to the official registry, so items 3 and 4 don't catch it, and its payload sits in
+    `node_modules`, which the audit never reads. Check every lockfile entry against
+    [OSV](https://osv.dev), which includes the OpenSSF malicious-packages feed (ids starting
+    `MAL-`) and usually lists a hijacked version within hours or days, often before
+    `npm audit` does. Any `MAL-` match is Critical. This reads the lockfile only.
+11. **Very recently published versions.** Most hijacked versions are found and removed within
+    a few days, so a version that was less than about 7 days old when it entered the lockfile
+    is a risk even with no advisory yet. Look at the versions added or changed in recent
+    lockfile commits, and at the direct dependencies. Report them as `needs review` (Medium),
+    or High when the package also has an install script (item 3).
+12. **Code that runs without running the app.** Files that tools run when someone opens,
+    installs, or commits in the repository, before anyone starts the app:
+    - `.vscode/tasks.json` with `"runOn": "folderOpen"`; `.vscode/settings.json` that points
+      tools at files in the repository (`*.path`, `*.executable`, terminal profiles).
+    - `.devcontainer/` `postCreateCommand`, `postStartCommand`, `initializeCommand`.
+    - Git hooks committed to the repository (`.husky/`, `.githooks/`, `lefthook.yml`,
+      `simple-git-hooks`, or `core.hooksPath` set by a script).
+    - `.npmrc`/`.yarnrc.yml` that change the registry or point `yarnPath` at a committed file;
+      a committed `.yarn/releases/*.cjs` (compare with the official Yarn release of that
+      version); `.pnpmfile.cjs`, whose hooks can rewrite dependencies during install.
+    - Config files that tooling runs (`d2.config.js`, `*.config.js`/`.cjs`/`.mjs`/`.ts`,
+      `.babelrc.js`, `.eslintrc.js`, `.prettierrc.js`, `jest.config.*`, `vite.config.*`)
+      that do more than export configuration: network calls, `eval`/`Function`,
+      `child_process`, filesystem writes, reading environment secrets, or long encoded
+      strings. PolinRider hid its loader this way.
+
+    A legitimate hook or task (running lint, formatting) is fine; anything that downloads,
+    decodes, or runs code that isn't plainly a project tool is Critical.
 
 ### Searches
 
@@ -111,7 +140,30 @@ git log -p --all | rg -n -e 'sk-[A-Za-z0-9_-]{20,}' -e 'AKIA[0-9A-Z]{16}' -e 'AI
   -e '-----BEGIN [A-Z ]*PRIVATE KEY-----' -e '(?i)(api[_-]?key|secret|token|password)\s*[:=]\s*\S{8,}'
 git log --all --diff-filter=D --name-only --format= | sort -u     # deleted files to look at
 git log --all --name-only --format= -- '*.zip' | sort -u           # committed zips, past and present
+# 10: known-malicious versions (reads the lockfile only; install osv-scanner from
+# github.com/google/osv-scanner releases, NOT `npm i osv-scanner`, which is someone else's placeholder)
+osv-scanner --lockfile package-lock.json     # or pnpm-lock.yaml / yarn.lock
+# 11: versions that changed in recent lockfile commits, then publish times
+git log -p -10 --format='commit %h %cs' -- package-lock.json pnpm-lock.yaml yarn.lock \
+  | rg -B3 -e '^commit ' -e '^\+.*"version":' -e '^\+\s+/?[@a-z0-9._/-]+@[0-9]' -e '^\+"?[@a-z0-9._/-]+@'
+# (-B3 shows the package path above each npm "version" line)
+npm view <package> time --json               # publish date of each version; compare with the commit date
+# 12: code that runs without running the app
+rg -n -e 'runOn' -e 'folderOpen' .vscode/ 2>/dev/null
+rg -n -e 'Command"\s*:' .devcontainer/ 2>/dev/null
+git ls-files | rg -e '^\.husky/' -e '^\.githooks/' -e 'lefthook\.ya?ml$' -e '^\.pnpmfile\.cjs$' \
+  -e '^\.npmrc$' -e '^\.yarnrc' -e '^\.yarn/releases/'
+rg -n -e 'simple-git-hooks' -e 'core\.hooksPath' -e '"prepare"' package.json
+rg -n -e 'registry' -e 'yarnPath' -e 'ignore-scripts' .npmrc .yarnrc.yml 2>/dev/null
+rg -n -g '*.config.{js,cjs,mjs,ts}' -g '.*rc.{js,cjs}' -g 'd2.config.js' \
+  -e 'fetch\(' -e 'https?://' -e 'require\(.(https?|child_process|net|dns)' -e 'child_process' \
+  -e 'eval\(' -e 'Function\(' -e 'writeFile' -e 'process\.env' -e '[A-Za-z0-9+/]{120,}' .
 ```
+
+**Without network access or `osv-scanner`** (items 10 and 11): query the OSV API for the
+packages instead (`POST https://api.osv.dev/v1/querybatch` with
+`{"queries":[{"package":{"name":"<name>","ecosystem":"npm"},"version":"<version>"}]}`), or
+list both checks under "Not checked". Don't skip them silently.
 
 For each committed zip, past or present, list it without extracting into the repository:
 `git show <commit>:<path> > "$SCRATCH/app.zip" && unzip -l "$SCRATCH/app.zip"`, then

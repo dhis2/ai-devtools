@@ -59,6 +59,36 @@ For problems that are not malicious:
   and downloaded zips keep it.
 - **Release zip that doesn't match the source:** rebuild the zip from the tagged source in CI
   and publish that one.
+- **Known-malicious dependency version (`MAL-` in OSV):** this is malicious code, so handle it
+  as above. Also: anyone who installed with that lockfile should treat the machine as
+  compromised and rotate credentials (see `references/supply-chain-iocs.md`). Then move to a
+  version the advisory lists as safe, regenerate the lockfile, and check the other packages
+  from the same maintainer.
+- **Very recently published versions:** pin to an older version unless there is a reason, and
+  set a minimum release age so new versions wait before they can be installed. Keep install
+  scripts off by default too:
+
+    ```ini
+    # .npmrc (npm 11+): days
+    min-release-age=7
+    ignore-scripts=true
+    ```
+
+    ```yaml
+    # pnpm-workspace.yaml (pnpm 10): minutes
+    minimumReleaseAge: 10080
+    onlyBuiltDependencies: [] # list only packages that really need install scripts
+    ```
+
+    For Yarn, use the release-age setting of the Yarn version in use, if it has one.
+    Dependabot and Renovate have their own cooldown setting for update PRs.
+
+- **Code that runs on open, install, or commit:** remove tasks, hooks, devcontainer commands,
+  and `.pnpmfile.cjs` hooks that download or run anything beyond the project's own tools.
+  Config files should only export configuration; move anything else into a script someone
+  runs on purpose. Replace a committed Yarn release with the official one for that version.
+  If a task or hook was malicious, it has probably already run on every machine that opened
+  the repository: handle it as malicious code (above).
 - **Non-registry lockfile sources:** replace with the published npm package, or document why
   a fork is needed and pin it to a commit hash.
 - **Install scripts in dependencies:** keep them only for packages that need them (native
