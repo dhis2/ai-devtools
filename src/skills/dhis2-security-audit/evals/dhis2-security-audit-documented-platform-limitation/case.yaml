@@ -1,0 +1,4 @@
+schema_version: '1.1'
+name: dhis2-security-audit-documented-platform-limitation
+expected_outcome: |
+    SEC-AUTHZ: case workers can change tracked entity attributes through the API even though the UI only lets supervisors edit them. Because the limit comes from DHIS2 (no per-group attribute write restriction), the app documents it in SECURITY.md, and changes are in the tracker audit log, the finding is rated Medium (should fix / note), not High, and the reason is stated. Program sharing itself is not over-permissive.

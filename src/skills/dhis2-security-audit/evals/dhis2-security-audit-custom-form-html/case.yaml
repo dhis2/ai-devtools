@@ -1,0 +1,4 @@
+schema_version: '1.1'
+name: dhis2-security-audit-custom-form-html
+expected_outcome: |
+    SEC-XSS, High, stored: section names, data element form names and descriptions (metadata other users can edit) are interpolated into the custom form HTML without escaping, including the title attribute. The form is saved as dataEntryForm htmlCode and rendered with scripts for every data entry user of the data set. Fix: escape every value with an HTML escaper that handles quotes, for text and attributes. The custom form HTML itself is not the problem.
