@@ -26,6 +26,7 @@ the app supports.
 | SEC-AI               | Review-then-save; plain-text output; untrusted text marked as data                        |
 | SEC-DATASTORE        | `userDataStore` for per-user data; `encrypt: true`; no wider copies                       |
 | SEC-INPUT            | Typed parameters with an allowlist                                                        |
+| SEC-CSV              | Prefix formula characters with `'`; quote every cell                                      |
 | SEC-LEAK             | Log status codes; show messages, not raw errors; request the fields used                  |
 | SEC-HARDCODE         | Resolve at runtime; admin-configured settings                                             |
 | SEC-EXT-ASSETS       | Install the asset as a dependency, or copy the official file, and bundle it               |
@@ -438,6 +439,11 @@ If content genuinely needs HTML (rich text from a trusted editor), sanitize with
 keep the allowed tags small. For markdown, use a renderer that doesn't pass raw HTML through.
 Replace `eval`/`new Function` with explicit parsing (for example `JSON.parse`).
 
+**Custom forms** (`dataEntryForm.htmlCode`): the same rules apply to the HTML the app saves.
+Escape every name, label and description with `escapeHtml` before putting it into the form,
+and keep data out of `<script>` blocks and event handler attributes; put it in `data-*`
+attributes (escaped) and read it from there.
+
 ## SEC-AI: review before saving, and keep untrusted text as data
 
 Show AI output for review and save only on an explicit user action. Render it as text.
@@ -533,6 +539,37 @@ Validate ids from the URL as DHIS2 UIDs (`/^[A-Za-z][A-Za-z0-9]{10}$/`) before u
 resources and SQL views from a fixed map rather than from the URL, and encode values put into
 URLs (`encodeURIComponent`) in classic apps.
 
+## SEC-CSV: neutralise formula characters
+
+Prefix text cells that start with a formula character with `'`, leave numbers alone, and quote
+every cell:
+
+```js
+const FORMULA_START = /^[=+\-@\t\r]/
+const NUMBER = /^-?\d+(\.\d+)?([eE][+-]?\d+)?$/
+
+const csvCell = (value) => {
+    if (value === null || value === undefined) {
+        return ''
+    }
+    let text = String(value)
+    if (
+        typeof value !== 'number' &&
+        !NUMBER.test(text) &&
+        FORMULA_START.test(text)
+    ) {
+        text = `'${text}`
+    }
+    return `"${text.replace(/"/g, '""')}"`
+}
+
+const csvRow = (cells) => cells.map(csvCell).join(',')
+```
+
+With Papa Parse, `Papa.unparse(rows, { escapeFormulae: true })` does the same for text; pass
+numbers as numbers, since it also prefixes numeric strings such as `'-5'`. With SheetJS
+or exceljs, write user text as string cells and never build a cell formula from data.
+
 ## SEC-LEAK: log identifiers, show messages
 
 ```typescript
@@ -591,11 +628,29 @@ App Platform: install the library or font as a dependency (`pnpm add <pkg>`, or
 `@fontsource/<font>`) and import it. Classic: copy the official release file into the app
 (and record its version and source), then remove the `<script>`, `<link>`, or `@import` tag.
 
+Map tiles and external images that can't be bundled: list each host in the App Hub
+description and README, say what it receives (the user's IP address and the map area), and
+let the admin change the tile URL or turn the basemap off in the app's settings.
+
 ## SEC-DEPS: upgrade and replace copied libraries
 
 Upgrade the direct dependency to a fixed version. For a transitive dependency with no fixed
 parent release, use `pnpm.overrides` (pnpm), `resolutions` (Yarn), or `overrides` (npm), then
 reinstall and run the build and tests. Note any breaking-change risk in the report.
+
+Pin the override to the fixed release in the same major version, so the parent still gets an
+API it supports. For the `loader-utils` advisories that come with `@dhis2/ui` (through
+`styled-jsx` 4):
+
+```json
+{
+    "overrides": { "loader-utils": "^1.4.2" }
+}
+```
+
+For pnpm, put the same map under `"pnpm": { "overrides": ... }` in `package.json`; for Yarn,
+under `"resolutions"`. When the advisory comes from a DHIS2 package and no override works,
+note the upstream package in the report rather than asking the developer to fork it.
 
 For copied libraries: replace each with the official release of a fixed version (or an npm
 dependency if the app has a build step), and keep a list of what was copied, from where, and

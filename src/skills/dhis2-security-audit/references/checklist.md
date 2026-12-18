@@ -18,6 +18,11 @@ The **Applies to** column says which kinds of codebase a check runs on:
 
 List checks that don't apply as "not applicable" in the report.
 
+**Severity.** The table gives each check's default. Some checks say when to rate a case lower
+(build-time-only dependencies, limits that come from DHIS2 itself, non-personal data); use
+those, and state the reason in the finding. In review mode every High is "must fix before
+approval", so a High needs to be something the developer can and must fix.
+
 | Id                   | Severity      | Applies to     | Summary                                                                   |
 | -------------------- | ------------- | -------------- | ------------------------------------------------------------------------- |
 | SEC-SUPPLY-CHAIN     | Critical      | Any            | Malicious or disguised code, install scripts, odd sources, leaked history |
@@ -26,14 +31,15 @@ List checks that don't apply as "not applicable" in the report.
 | SEC-DATASTORE-ACCESS | High          | DHIS2 web apps | Who can write the app's DataStore namespace and keys                      |
 | SEC-SETUP            | High          | Any            | Sharing and secrets on objects the app creates, routes, shipped metadata  |
 | SEC-AUTHZ            | High/Medium   | Any            | What each role can do through the API, not only what the UI hides         |
-| SEC-EXT-FETCH        | High          | Any            | Direct calls to external services instead of a restricted DHIS2 Route     |
+| SEC-EXT-FETCH        | High/Medium   | Any            | Direct calls to external services instead of a restricted DHIS2 Route     |
 | SEC-XSS              | High          | Any            | Untrusted values placed into HTML, attributes, or code                    |
-| SEC-AI               | High          | Any            | Unreviewed AI writes, prompt injection, personal data sent to AI          |
+| SEC-AI               | High/Medium   | Any            | Unreviewed AI writes, prompt injection, personal data sent to AI          |
 | SEC-DATASTORE        | Medium        | DHIS2 web apps | Data stored in the wrong place, unencrypted, or copied to wider access    |
 | SEC-INPUT            | Medium        | Any            | User- or URL-controlled strings turned into API query parameters          |
+| SEC-CSV              | Medium/Low    | Any            | CSV or spreadsheet exports that let a cell run as a formula               |
 | SEC-LEAK             | Medium        | Any            | API responses or errors logged, or raw errors shown in the UI             |
 | SEC-HARDCODE         | Medium        | Any            | Hardcoded URLs, metadata IDs, country defaults, or branding               |
-| SEC-EXT-ASSETS       | Medium        | DHIS2 web apps | Scripts, styles, or fonts loaded from external hosts                      |
+| SEC-EXT-ASSETS       | Medium/Low    | DHIS2 web apps | Scripts, styles, fonts, map tiles, or images loaded from external hosts   |
 | SEC-DEPS             | Medium        | Any            | Vulnerable, outdated, modified, or unexplained dependencies               |
 | SEC-BACKEND          | Medium        | Backends       | Basic hygiene of a companion backend shipped with the app                 |
 | SEC-LINKS            | Low           | Any            | `target="_blank"` links without `rel="noreferrer"`                        |
@@ -95,6 +101,11 @@ install scripts and compromised packages.
       configuration (network calls, `eval`, `child_process`, file writes, reading secrets from
       the environment, long encoded strings). A hook that runs lint is fine; one that downloads,
       decodes, or runs anything else is Critical.
+11. **Other branches and tags.** Code that isn't on the default branch is still in the
+    repository, and the App Hub zip may be built from it. List every branch and tag, and for
+    each one that has commits the default branch doesn't, run the item 1, 5 and 8 searches
+    on what differs. The PolinRider scanner covers branches too, but this check runs even
+    when the scanner can't.
 
 ### Searches
 
@@ -138,6 +149,9 @@ git log -p -10 --format='commit %h %cs' -- package-lock.json pnpm-lock.yaml yarn
   | rg -B3 -e '^commit ' -e '^\+.*"version":' -e '^\+\s+/?[@a-z0-9._/-]+@[0-9]' -e '^\+"?[@a-z0-9._/-]+@'
 # (-B3 shows the package path above each npm "version" line)
 npm view <package> time --json               # publish date of each version; compare with the commit date
+# 10a without OSV: npm audit also reports GitHub malware advisories ("Malware in <package>");
+# run it without --omit=dev so dev dependencies are covered (reads the lockfile only)
+npm audit --json | rg -i -e '"title": "Malware in'
 # 10c: code that runs without running the app
 rg -n -e 'runOn' -e 'folderOpen' .vscode/ 2>/dev/null
 rg -n -e 'Command"\s*:' .devcontainer/ 2>/dev/null
@@ -148,12 +162,25 @@ rg -n -e 'registry' -e 'yarnPath' -e 'ignore-scripts' .npmrc .yarnrc.yml 2>/dev/
 rg -n -g '*.config.{js,cjs,mjs,ts}' -g '.*rc.{js,cjs}' -g 'd2.config.js' \
   -e 'fetch\(' -e 'https?://' -e 'require\(.(https?|child_process|net|dns)' -e 'child_process' \
   -e 'eval\(' -e 'Function\(' -e 'writeFile' -e 'process\.env' -e '[A-Za-z0-9+/]{120,}' .
+
+# 11: other branches and tags (remote branches show as remotes/origin/<name>); run from the
+# default branch, or set DEFAULT by hand
+DEFAULT=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || git branch --show-current)
+git branch -a; git tag
+git log --oneline "$DEFAULT"..<ref>          # commits only on <ref>; empty means nothing to check
+git diff --stat "$DEFAULT" <ref>
+git diff "$DEFAULT" <ref> | rg -n -e '^\+.{500,}' -e 'eval\(\s*atob' -e 'child_process' \
+  -e '[\x{202A}-\x{202E}\x{2066}-\x{2069}\x{200B}-\x{200D}]' -e 'sk-[A-Za-z0-9_-]{20,}' \
+  -e '(?i)(api[_-]?key|secret|token|password)\s*[:=]\s*\S{8,}'
 ```
 
-**Without network access or `osv-scanner`** (item 10): query the OSV API for the
-packages instead (`POST https://api.osv.dev/v1/querybatch` with
-`{"queries":[{"package":{"name":"<name>","ecosystem":"npm"},"version":"<version>"}]}`), or
-list both checks under "Not checked". Don't skip them silently.
+**Without `osv-scanner`** (item 10): query the OSV API for the packages instead
+(`POST https://api.osv.dev/v1/querybatch` with
+`{"queries":[{"package":{"name":"<name>","ecosystem":"npm"},"version":"<version>"}]}`). If
+OSV can't be reached but the npm registry can, `npm audit` (or `pnpm audit`, `yarn npm
+audit`) reports GitHub's malware advisories for npm packages ("Malware in <package>"); any
+such hit is Critical. That covers fewer feeds than OSV, so say which one you used. With
+neither, list the check under "Not checked". Don't skip it silently.
 
 For each committed zip, past or present, list it without extracting into the repository:
 `git show <commit>:<path> > "$SCRATCH/app.zip" && unzip -l "$SCRATCH/app.zip"`, then
@@ -295,6 +322,18 @@ Many apps create DHIS2 objects during setup or on load (SQL views, event hooks, 
 groups, programs, data sets, scheduled jobs), or ship a metadata package to import. Those
 objects outlive the app and are readable through the API, so their payloads matter.
 
+First tell apart two kinds of object:
+
+- **Objects the app creates for its own use**: routes, DataStore keys, event hooks, SQL
+  views, user groups, jobs, and metadata packages it installs. Nobody chooses their sharing
+  but the app, so the payload must set it explicitly. The points below apply to these.
+- **Metadata the user authors through the app** (an authoring app that builds data sets,
+  indicators, programs or forms on purpose, like the Maintenance app). DHIS2's default
+  sharing is expected here. Check instead that the app lets the user set sharing (for
+  example with the `SharingDialog` from `@dhis2/ui`, or a link to it) and doesn't quietly
+  widen it (public write, or data write for everyone). Not exposing sharing at all is Low.
+  Don't report the default sharing in the payload as a SEC-SETUP finding.
+
 - **Over-permissive sharing in payloads.** `publicAccess: "rwrw----"` on SQL views or
   `"rw------"` on an event hook lets every logged-in user edit, delete, or trigger them. Expect
   `"--------"` (or `"r-------"` where read is needed) for public access, and write access
@@ -369,6 +408,14 @@ and sharing on metadata, data, DataStore keys, and routes. The question for this
 
 Destructive actions (delete, rollback, bulk update, metadata import) raise the severity.
 
+**Limits that come from DHIS2 itself.** Some gaps can't be closed by the app: for example,
+any user who can write a program's data can change its tracked entity attributes, and DHIS2
+has no per-group restriction on attribute writes. Rate such a gap Medium instead of High when
+all of these hold, and say so in the finding: the limit is in DHIS2, not in the app's own
+sharing or code; the app documents it (README, `SECURITY.md`, or the App Hub description);
+and the changes are kept in DHIS2's audit log. If the app could narrow it (sharing it
+creates, an authority check on a write it makes), it stays High.
+
 ```sh
 rg -n -e 'authorities' -e "resource: 'me'" -e 'resource: "me"' -e 'api/me' -e 'useCurrentUser' $SRC
 rg -n -e 'type:\s*.(delete|update|replace)' -e 'engine\.(delete|post|put)' \
@@ -376,12 +423,20 @@ rg -n -e 'type:\s*.(delete|update|replace)' -e 'engine\.(delete|post|put)' \
 rg -n -e 'startsWith\(' -e 'new RegExp\(' $SRC | rg -i 'auth'
 ```
 
-## SEC-EXT-FETCH: external calls bypassing Routes (High)
+## SEC-EXT-FETCH: external calls bypassing Routes (High/Medium)
 
 Calling a third-party service directly from the browser either needs credentials in the
 client (SEC-CRED) or exposes user data to a service the DHIS2 admin did not approve. External
 integrations should go through `routes/<id>/run`, and the route itself must be restricted:
 **a route is only the fix if its sharing limits who can run it** (see SEC-SETUP).
+
+Severity depends on what the call sends:
+
+- **High**: credentials, personal or patient data, or DHIS2 data that isn't public.
+- **Medium**: only non-personal data, such as search terms sent to a public API. The user's
+  IP address and the fact that they use the app still go to the third party.
+- Either way it is a finding when the app's claims say nothing leaves the server (see the
+  claims check in SKILL.md).
 
 ```sh
 rg -n -e 'fetch\(' -e 'axios' -e 'XMLHttpRequest' -e '\$\.(ajax|get|post|getJSON)' \
@@ -415,6 +470,13 @@ including attributes:
 `$('<...>' + x)`, Handlebars/Mustache triple braces `{{{ }}}`, Vue `v-html`, Angular
 `[innerHTML]`, React `dangerouslySetInnerHTML`, `eval`/`new Function`/string `setTimeout`.
 
+**DHIS2 custom forms** are a stored sink with a wide reach. An app that writes a data set or
+program stage custom form (`dataEntryForm.htmlCode`, `dataSets/<id>/form`, `programStages`
+with a `dataEntryForm`) saves HTML that Data Entry or Capture renders, scripts included, for
+every user who enters data for it. Custom forms are meant to hold HTML, so the HTML itself is
+not the finding: check every value the app puts into it (data element and option names,
+labels, descriptions, user input) and that each is escaped for its context. High, stored.
+
 **Sources** to treat as untrusted: API data (names and descriptions are user-editable
 metadata), **DataStore values** (settings, templates, translations, saved notes or AI text,
 written by whoever can write the key: see SEC-DATASTORE-ACCESS; this is stored XSS against
@@ -429,6 +491,7 @@ rg -n -e '<[a-zA-Z][^`]*\$\{' $SRC                                   # template 
 rg -n -e '=\s*"\$\{' -e "=\s*'\\\$\{" -e 'style="[^"]*\$\{' -e 'on[a-z]+="[^"]*\$\{' $SRC   # attribute interpolation
 rg -n -e '\beval\(' -e 'new Function\(' -e 'setTimeout\(\s*["'\''`]' -e 'setInterval\(\s*["'\''`]' $SRC
 rg -n -e 'href=\{' -e 'src=\{' $SRC   # React: check for javascript: URLs from data
+rg -n -e 'htmlCode' -e 'dataEntryForm' -e 'dataSets/[^ ]*/form' $SRC   # custom forms
 ```
 
 Confirm by following each value from its source into the HTML. A value passed through an
@@ -445,7 +508,10 @@ companion service.
 - **No unreviewed writes.** AI output must be shown to the user and explicitly confirmed
   before it is saved to DHIS2 (data values, events, metadata, DataStore). This includes
   automatic writes such as auto-translation or summaries saved in the background, and agents or
-  tool calls that can reach write APIs.
+  tool calls that can reach write APIs. High when the output is written to data or metadata,
+  or to anything other users rely on. Medium when the write is a translation of text the
+  user has already reviewed, and it is only ever rendered as text: the model can still get
+  the translation wrong, but it can't add content the user didn't write.
 - **Prompt injection.** Outside text placed in prompts (DataStore values, metadata names and
   descriptions, user input, documents, API data) can instruct the model. It matters most when
   model output drives actions (tool calls, API requests, writes) or is rendered as HTML.
@@ -505,6 +571,32 @@ rg -n -e 'params\[' -e 'var:' -e 'sqlViews/.*/data' -e 'api/.*\$\{' -e "api/.*' 
 
 Confirm the value can be controlled by the user or URL and reaches the request unchecked.
 
+## SEC-CSV: formula injection in exports (Medium/Low)
+
+A CSV or spreadsheet cell that starts with `=`, `+`, `-`, `@`, a tab, or a carriage return
+can run as a formula when the file is opened in Excel, LibreOffice or Google Sheets. Formulas
+can pull data out (`=HYPERLINK(...)`, `=WEBSERVICE(...)`) or, with older settings, run
+commands. DHIS2 exports often contain text other users wrote: org unit and data element
+names, comments, tracked entity attributes, event data.
+
+- Each text cell that starts with one of those characters needs a leading `'` (and the usual
+  CSV quoting). Leave real numbers alone, including negative ones (`-5`, `-0.25`): check the
+  type or match a number pattern, rather than skipping every cell that starts with `-`.
+- Spreadsheet libraries (SheetJS `xlsx`, `exceljs`) are safe when user text is written as a
+  string cell; they are a finding when the app writes cell formulas built from data.
+- **Medium** when cells hold text other users can edit (metadata names, comments, data
+  values, attributes); **Low** when the only text is the app's own or the user's own.
+
+```sh
+rg -n -e 'text/csv' -e 'text/tab-separated' -e '\.csv' -e '\.tsv' -e 'download=' -e 'new Blob\(' \
+  -e 'unparse\(' -e 'json2csv' -e 'papaparse' -e 'xlsx' -e 'exceljs' -e 'sheet_to_csv' $SRC
+rg -n -e '\.join\(\s*["'\''][,;\t]["'\'']\s*\)' $SRC   # rows built by joining cells
+```
+
+Confirm by following a text value from the API into the cell. A helper that prefixes the
+characters above (or a library option that does it) is clean; check it doesn't skip `-` and
+`@` or tabs.
+
 ## SEC-LEAK: logging and error exposure (Medium)
 
 Console output is visible to anyone with devtools and is often captured by monitoring tools.
@@ -530,6 +622,10 @@ Also flag:
 
 - **Raw errors in the UI.** `JSON.stringify(error)`, `error.details`, or `responseText`
   rendered in a modal or `<pre>` shows response bodies and internal identifiers to every user.
+  An external service's error shown on an admin configuration screen (for example the result
+  of "test connection" for an AI provider) is not a finding: the admin needs it to fix the
+  setup, and it holds no DHIS2 data. Rate it Low only if it can echo a secret, such as the
+  key or request headers the app sent.
 - **Over-fetching** (Low). `fields=*` or `:all`, especially on `system/info` or users, pulls
   data the app doesn't need into memory, logs, and caches.
 
@@ -560,15 +656,24 @@ rg -n -i -e 'level\s*[:=]\s*[0-9]' -e 'level=[0-9]' -e 'LEVEL_[0-9]' $SRC
 Confirm: UIDs are used as metadata references, not test fixtures, i18n keys, or CSS class
 names. Standard DHIS2 system UIDs that are identical on every instance can be fine; say why.
 
-## SEC-EXT-ASSETS: externally hosted assets (Medium)
+## SEC-EXT-ASSETS: externally hosted assets (Medium; Low for map tiles and images)
 
 App Hub apps must bundle their assets. Loading scripts, styles, or fonts from CDNs adds a
-supply-chain risk and breaks offline and air-gapped instances.
+supply-chain risk and breaks offline and air-gapped instances (Medium).
+
+**Map tiles and other external images** (Low). Basemap tiles from OpenStreetMap, Esri, Carto,
+Mapbox or Google, and images loaded from other hosts, can't always be bundled, but every
+request sends the user's IP address and the map area they are looking at to that host. They
+should be declared in the App Hub description and README, ideally with a way for the admin
+to change or turn off the basemap. Undeclared, they are also a false "no external calls"
+claim (see the claims check in SKILL.md).
 
 ```sh
 rg -n -e '<script[^>]+src=["'\'']https?://' -e '<link[^>]+href=["'\'']https?://' \
   -e '@import\s+url\(["'\'']?https?://' -e 'fonts\.googleapis' -e 'cdn\.' -e 'unpkg\.com' \
   -e 'jsdelivr' -e 'cdnjs' $SRC public
+rg -n -e '\{z\}/\{x\}/\{y\}' -e 'tileLayer' -e 'openstreetmap' -e 'arcgisonline' -e 'cartocdn' \
+  -e 'mapbox' -e 'maps\.googleapis' -e 'TileLayer' -e '<img[^>]+src=["'\'']https?://' $SRC public
 ```
 
 ## SEC-DEPS: dependencies (Medium)
@@ -606,10 +711,31 @@ git ls-files | rg -i -e '(^|/)(lib|libs|vendor|third[-_]?party)/' -e '\.min\.js$
 rg -n -m1 -e '@version' -e 'v[0-9]+\.[0-9]+\.[0-9]+' -e 'VERSION\s*=' $(git ls-files | rg '\.min\.js$')
 ```
 
-Report high and critical advisories in production dependencies, with the package, the
-advisory, and the fixed version. Raise severity to High when the vulnerable code is reachable
-from the app (for example an old jQuery used on API data). Dev-only advisories go under Low,
-grouped in one row.
+**Group advisories by root cause.** An audit often reports dozens of advisories that all come
+from one package deep in the tree. Find the path for each (`npm explain <pkg>`, `pnpm why
+<pkg>`, `yarn why <pkg>`) and report **one row per root cause**: the vulnerable package and
+version, the path that brings it in, the advisory ids, and the fix. Never list each advisory
+as its own finding.
+
+**Rate by where the code runs**, not by the advisory's own severity:
+
+- **High**: the vulnerable code runs in the browser or on a server and is reachable from the
+  app (for example an old jQuery used on API data).
+- **Medium**: it runs in the browser or on a server but isn't reachable, or it only runs at
+  build time and the developer can fix it with an override.
+- **Low**: it only runs at build time (bundler loaders and plugins, Babel, CLIs, test tools)
+  and there is no fix the developer can apply. Dev-only advisories go here too, in one row.
+
+**Advisories that come with DHIS2's own packages.** Most App Platform apps get the same
+advisories through `@dhis2/*` packages, and the developer didn't choose them. Say so in the
+row, give the override if there is one, and point to the upstream package. A known example:
+`@dhis2/ui` needs `styled-jsx` 4, which pins `loader-utils` 1.2.3. `npm audit` reports a
+batch of Critical and High advisories for it (prototype pollution and ReDoS), but
+`loader-utils` is only used by styled-jsx's webpack loader at build time, and 1.4.2 fixes
+them. Rate it Medium, with the fix
+`"overrides": { "loader-utils": "^1.4.2" }` (npm), `"pnpm": { "overrides": { ... } }`, or
+`"resolutions"` (Yarn). Check versions with `npm explain` before reporting: newer releases may
+already have moved on. In review mode these rows are "should fix", not "must fix".
 
 Also, as Low:
 

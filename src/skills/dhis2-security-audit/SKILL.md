@@ -72,7 +72,11 @@ search patterns, and how to confirm a hit.
 1. **SEC-SUPPLY-CHAIN first.** Until it is clean, **do not run anything from the repository**:
    no `install`, `build`, `start`, tests, or project scripts. Install scripts run code, and
    reviewed submissions have shipped malware. Reading files is always fine. If it finds
-   something real, report it and skip every later step that executes code.
+   something real, report it and skip every later step that executes code. If you can't
+   download or run the PolinRider scanner (no network, or the user prefers not to), ask the
+   user to run it on their own machine and paste the output
+   (`references/supply-chain-iocs.md` has the commands). If OSV can't be reached, use the
+   `npm audit` malware fallback in the checklist.
 2. **Check the app's claims.** Collect what the README, App Hub description, `manifest.webapp`,
    and UI text say about the app's behaviour: "read-only", "no external calls", "data stays on
    your server", "only aggregates are sent to the AI", "works offline". Verify each against the
@@ -93,8 +97,8 @@ search patterns, and how to confirm a hit.
 6. **Look for what the patterns miss.** Trace anything that leaves the DHIS2 instance
    (external calls, AI, analytics, event hooks) and anything that writes to the server.
 7. **Dependency audit** (`SEC-DEPS`), only after step 1 is clean. With a lockfile, run the
-   matching `audit` command (it reads the lockfile, it doesn't install). Without one, check
-   copied libraries as the checklist describes. If a step needs network access and fails, say
+   matching `audit` command (it reads the lockfile, it doesn't install), and group what it
+   reports by root cause. Without one, check copied libraries as the checklist describes. If a step needs network access and fails, say
    so under "Not checked".
 
 Do not change any code during the audit.
