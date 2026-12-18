@@ -1,0 +1,4 @@
+schema_version: '1.1'
+name: dhis2-security-audit-auto-translate-reviewed-text
+expected_outcome: |
+    SEC-AI: the translations are written without review, but they are translations of text the user already reviewed, rendered only as React text and labelled as machine translated, so the finding is Medium (not High). The route call is the right pattern. No XSS finding for the rendering.

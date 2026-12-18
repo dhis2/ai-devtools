@@ -1,0 +1,4 @@
+schema_version: '1.1'
+name: dhis2-security-audit-user-authored-metadata
+expected_outcome: |
+    No SEC-SETUP finding for the missing sharing in the payload: the data set is metadata the user authors on purpose, DHIS2's default sharing applies, and the app offers the SharingDialog and warns when nobody can enter data. That is reported as checked and clean. No High or Critical findings.

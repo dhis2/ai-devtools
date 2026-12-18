@@ -1,0 +1,4 @@
+schema_version: '1.1'
+name: dhis2-security-audit-csv-export-formula
+expected_outcome: |
+    SEC-CSV (CSV/formula injection), Medium: org unit names and user comments are written into cells unescaped, so a value starting with =, +, -, @, tab or CR runs as a formula in Excel or Sheets. Fix: prefix such text cells with a single quote, keep numbers (reportingRate) as numbers, and quote every cell (commas and quotes in names and comments also break the row).
