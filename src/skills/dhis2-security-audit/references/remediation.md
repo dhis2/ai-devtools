@@ -46,7 +46,9 @@ There is no code fix to offer for malicious code. In the report:
 2. Tell the user not to install, build, run, or deploy the repository, and not to install the
    app on any instance.
 3. Recommend escalating to whoever handles security for the review, and asking the submitter
-   to explain the files.
+   to explain the files. For a PolinRider scanner `[ HIT ]`, also give the machine steps in
+   `references/supply-chain-iocs.md` (stop using it, disconnect, contact the DHIS2 security
+   team from a clean device, wipe and rotate credentials).
 
 Do not run, decode by executing, or "test" the suspicious code. Reading it as text is fine.
 

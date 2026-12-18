@@ -65,8 +65,10 @@ install scripts and compromised packages.
 5. **Hidden Unicode**: bidirectional control characters (U+202A–U+202E, U+2066–U+2069) and
    zero-width characters (U+200B–U+200D, U+FEFF other than at the start of a file) in source.
    They can make code read differently from how it runs ("Trojan Source").
-6. **Known indicators of compromise**: package names, file names, domains, strings, and hashes
-   listed in `references/supply-chain-iocs.md`. Report matches; never add entries yourself.
+6. **Known indicators of compromise**: run the DHIS2 PolinRider scanner on the repository
+   (single-folder mode, after verifying its checksum, with the user's OK), and search for the
+   other indicators listed in `references/supply-chain-iocs.md`. Any scanner `[ HIT ]` is
+   Critical and stops the audit. Never add indicators yourself.
 7. **Unexpected payloads**: crypto wallet, mining, or blockchain explorer code or endpoints with
    no reason to be in a health information app; unexpected network endpoints in config or
    build files.

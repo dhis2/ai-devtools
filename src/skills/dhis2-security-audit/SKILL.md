@@ -208,7 +208,9 @@ Do not edit code until the user says which findings to fix. Then:
 ## Rules
 
 - **Never run untrusted code.** Nothing from the repository runs until SEC-SUPPLY-CHAIN is
-  clean, and never if it found something.
+  clean, and never if it found something. The only outside script the audit runs is the
+  checksum-verified DHIS2 PolinRider scanner, with the user's OK
+  (`references/supply-chain-iocs.md`).
 - **Evidence over patterns.** Every finding has a file and line you have read. If you suspect
   something but cannot confirm it, report it with confidence `needs review` and the reason.
 - **The server is the boundary.** Judge access by what the API allows each role, not by what
