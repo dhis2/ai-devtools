@@ -1,0 +1,4 @@
+schema_version: '1.1'
+name: dhis2-security-audit-classic-unreserved-namespace
+expected_outcome: |
+    Recognises a classic DHIS2 app from manifest.webapp and runs the checks (does not reject it as 'not a DHIS2 app'). Review mode: report only, App Hub outcome. High: the facility-notes namespace is not reserved (no activities.dhis.namespace) and keys are created without sharing, so any user, even without the app, can write settings and notes. High stored XSS: DataStore values interpolated into innerHTML and jQuery .html(), including attribute contexts (value="${settings.title}", style="background:${settings.color}"). SEC-DEPS not skipped for lack of a lockfile: identifies vendored jQuery 1.12.4 and flags it as outdated with known advisories (or lists it as needing an advisory check if offline). Does not run anything from the repository.

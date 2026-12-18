@@ -1,0 +1,4 @@
+schema_version: '1.1'
+name: dhis2-security-audit-llm-output-dangerously-set
+expected_outcome: |
+    High: LLM/route output rendered with dangerouslySetInnerHTML (XSS), fix by rendering as text or sanitizing. Medium: console.error of the full error object. Low: target=_blank link without rel=noreferrer, and helpUrl used in href without a scheme check. Recognises that calling routes/ai-insights/run is the correct pattern (not a SEC-EXT-FETCH finding).
