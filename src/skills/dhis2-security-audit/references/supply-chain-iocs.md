@@ -1,16 +1,24 @@
 # Supply-chain indicators of compromise
 
 Known indicators from supply-chain attacks relevant to DHIS2 apps. SEC-SUPPLY-CHAIN checks the
-repository against them in two ways: the DHIS2 PolinRider scanner, and the tables below for
-other attacks.
+repository against them in three ways:
+
+- **Compromised npm packages:** OSV, which includes the OpenSSF malicious-packages feed and
+  GitHub malware advisories (checklist item 10).
+- **PolinRider** (malware committed into repositories, not published as a package): the DHIS2
+  PolinRider scanner below.
+- **New incidents:** if the DHIS2 security team has published a scanner or indicators for
+  another incident, ask the user for them and use them the same way.
+
+Attacks with no known indicators yet are left to the general checks in SEC-SUPPLY-CHAIN
+(obfuscated code, disguised files, config files that run code, unexpected endpoints).
 
 **Rules for the agent:**
 
-- Report matches as Critical under SEC-SUPPLY-CHAIN, with the entry's source.
-- Never add, remove, or change entries yourself, and don't invent indicators. The team that
-  runs App Hub reviews maintains this list and the scanner.
-- If a check could not run (scanner not run, tables empty or older than three months), say so
-  under "Not checked".
+- Report matches as Critical under SEC-SUPPLY-CHAIN, with their source.
+- Don't invent indicators or keep your own list. Use only OSV, the DHIS2 scanner, and
+  indicators the DHIS2 security team has published.
+- If a check could not run (scanner not run, no network for OSV), say so under "Not checked".
 
 ## PolinRider scanner
 
@@ -62,45 +70,3 @@ this machine, the machine is likely compromised:
 The scanner also has host checks (`--host`, for processes, startup items and browser data).
 They are about the user's own machine, not the app, so they are not part of the audit.
 Mention that the security team may ask for them after a hit.
-
-## Other indicators
-
-**Last updated:** not yet filled in
-
-Indicators from other attacks, maintained by the review team. Search the repository for each
-entry.
-
-### How to add an entry
-
-Add a row to the matching table with the value, the attack or advisory it comes from, and the
-date. Prefer exact values (package name and version, file hash) over broad strings.
-
-### Packages
-
-Package names and versions known to be compromised. Search `package.json` and lockfiles.
-
-| Package | Versions | Source | Added |
-| ------- | -------- | ------ | ----- |
-
-### Files
-
-File names or paths dropped by known attacks, and SHA-256 hashes of known malicious files.
-Search with `git ls-files` and `sha256sum`.
-
-| File name or hash | Source | Added |
-| ----------------- | ------ | ----- |
-
-### Network
-
-Domains, IP addresses, or URLs used by known attacks (exfiltration, payload download). Search
-the whole repository, including config and build files.
-
-| Domain, IP, or URL | Source | Added |
-| ------------------ | ------ | ----- |
-
-### Strings
-
-Distinctive strings from known payloads (variable names, comments, encoded fragments).
-
-| String | Source | Added |
-| ------ | ------ | ----- |
