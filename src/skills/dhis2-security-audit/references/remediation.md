@@ -13,26 +13,26 @@ Payload shapes (sharing formats, route and event hook `auth` types, DataStore sh
 between DHIS2 versions. Check them against the API docs or `@dhis2/api-types` for the versions
 the app supports.
 
-| Check                | Fix                                                                         |
-| -------------------- | --------------------------------------------------------------------------- |
-| SEC-SUPPLY-CHAIN     | No code fix: stop, don't run anything, escalate; rotate leaked secrets      |
-| SEC-CRED             | Move the call behind a restricted DHIS2 Route; rotate the credential        |
-| SEC-DHIS2-AUTH       | Use the DHIS2 session; no stored or shared DHIS2 credentials                |
-| SEC-DATASTORE-ACCESS | Reserve the namespace; set sharing on keys; treat values as untrusted       |
-| SEC-SETUP            | Admin group by `code`; closed public sharing; secrets in `auth`             |
-| SEC-AUTHZ            | Enforce with sharing and authorities on the server; UI checks on top        |
-| SEC-EXT-FETCH        | Call `routes/<id>/run`; restrict the route                                  |
-| SEC-XSS              | Text APIs or context-aware escaping; sanitize only when HTML is needed      |
-| SEC-AI               | Review-then-save; plain-text output; untrusted text marked as data          |
-| SEC-DATASTORE        | `userDataStore` for per-user data; `encrypt: true`; no wider copies         |
-| SEC-INPUT            | Typed parameters with an allowlist                                          |
-| SEC-LEAK             | Log status codes; show messages, not raw errors; request the fields used    |
-| SEC-HARDCODE         | Resolve at runtime; admin-configured settings                               |
-| SEC-EXT-ASSETS       | Install the asset as a dependency, or copy the official file, and bundle it |
-| SEC-DEPS             | Upgrade; replace copied libraries with official releases                    |
-| SEC-BACKEND          | Fail fast on missing secrets; reject bad tokens; lock down endpoints        |
-| SEC-LINKS            | Add `rel="noreferrer"`                                                      |
-| SEC-GLOBALS          | Wrap scripts in a module or IIFE; rename clashing names                     |
+| Check                | Fix                                                                                       |
+| -------------------- | ----------------------------------------------------------------------------------------- |
+| SEC-SUPPLY-CHAIN     | No code fix: stop, don't run anything, escalate; rotate leaked secrets                    |
+| SEC-CRED             | Move the call behind a restricted DHIS2 Route; rotate the credential                      |
+| SEC-DHIS2-AUTH       | Use the DHIS2 session; no stored or shared DHIS2 credentials                              |
+| SEC-DATASTORE-ACCESS | Reserve the namespace; set sharing on keys; treat values as untrusted                     |
+| SEC-SETUP            | Admin group by `code`; closed public sharing; secrets in `auth`; narrow event hook source |
+| SEC-AUTHZ            | Enforce with sharing and authorities on the server; UI checks on top                      |
+| SEC-EXT-FETCH        | Call `routes/<id>/run`; restrict the route                                                |
+| SEC-XSS              | Text APIs or context-aware escaping; sanitize only when HTML is needed                    |
+| SEC-AI               | Review-then-save; plain-text output; untrusted text marked as data                        |
+| SEC-DATASTORE        | `userDataStore` for per-user data; `encrypt: true`; no wider copies                       |
+| SEC-INPUT            | Typed parameters with an allowlist                                                        |
+| SEC-LEAK             | Log status codes; show messages, not raw errors; request the fields used                  |
+| SEC-HARDCODE         | Resolve at runtime; admin-configured settings                                             |
+| SEC-EXT-ASSETS       | Install the asset as a dependency, or copy the official file, and bundle it               |
+| SEC-DEPS             | Upgrade; replace copied libraries with official releases                                  |
+| SEC-BACKEND          | Fail fast on missing secrets; reject bad tokens; lock down endpoints                      |
+| SEC-LINKS            | Add `rel="noreferrer"`                                                                    |
+| SEC-GLOBALS          | Wrap scripts in a module or IIFE; rename clashing names                                   |
 
 ---
 
@@ -275,6 +275,13 @@ const ensureAdminGroup = async (engine: DataEngine): Promise<string> => {
 const sharing = {
     publicAccess: '--------', // or 'r-------' if every user must read it
     userGroupAccesses: [{ id: adminGroupId, access: 'rw------' }],
+}
+
+// Event hook source: only the events and fields the receiver needs.
+// The path is a prefix: 'metadata' would send every metadata change on the instance.
+const source = {
+    path: 'metadata.dataElement',
+    fields: 'id,code,name,valueType',
 }
 
 // Event hook target: the secret goes in `auth` (encrypted, not returned), not in `headers`

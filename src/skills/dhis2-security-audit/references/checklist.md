@@ -320,15 +320,24 @@ objects outlive the app and are readable through the API, so their payloads matt
 - **Destructive or silent setup.** Deleting and recreating objects on every load, with no
   check for changes, and errors that are only logged: a failed create leaves the instance
   without the hook or view and nobody knows.
+- **Event hook scope (High when broader than needed).** An event hook sends every event whose
+  path starts with `source.path` to its targets. `source.path: 'metadata'` sends every
+  metadata change on the instance (users, user roles, sharing, org units, …) off the server,
+  and `fields` defaults to `*`, so whole objects go with it. Expect the narrowest path the
+  app needs (`metadata.dataElement`, not `metadata`) and a `fields` list. Rate it High when
+  the scope is wider than the app's stated purpose or the target isn't the app's own
+  documented service; Medium when it is wider but goes to a documented service. Report it
+  as its own finding, not only as a note on the hook's sharing or secrets.
 - **Data leaving the instance.** For each event hook, route, job, or companion service, note
-  what data goes out, to where, and whether the UI and README say so.
+  what data goes out, to where (an `http://` target sends it unencrypted), and whether the UI
+  and README say so.
 
 ```sh
 rg -n -e 'publicAccess' -e 'userGroupAccesses' -e 'sharing' $SRC
 rg -n -e 'eventHooks' -e 'sqlViews' -e "'routes'" -e '"routes"' -e 'routes/' \
   -e 'jobConfigurations' -e "resource: 'metadata'" -e 'resource: "metadata"' -e 'api/metadata' \
   -e 'userGroups' -e 'userRoles' $SRC
-rg -n -e 'targets' -e 'headers' $SRC
+rg -n -e 'targets' -e 'headers' -e 'source:' -e "path: 'metadata" -e 'path: "metadata' $SRC
 rg -l -g '*.json' -g '!node_modules' -g '!package*.json' \
   -e '"programs"' -e '"dataElements"' -e '"dataSets"' -e '"userRoles"' -e '"eventHooks"' -e '"routes"' .
 rg -n -g '*.json' -g '!node_modules' -e '"publicAccess"' -e '"public":' .
