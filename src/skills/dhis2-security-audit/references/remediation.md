@@ -30,7 +30,6 @@ the app supports.
 | SEC-HARDCODE         | Resolve at runtime; admin-configured settings                               |
 | SEC-EXT-ASSETS       | Install the asset as a dependency, or copy the official file, and bundle it |
 | SEC-DEPS             | Upgrade; replace copied libraries with official releases                    |
-| SEC-PLUGIN           | Validate props; check `event.origin`                                        |
 | SEC-BACKEND          | Fail fast on missing secrets; reject bad tokens; lock down endpoints        |
 | SEC-LINKS            | Add `rel="noreferrer"`                                                      |
 | SEC-GLOBALS          | Wrap scripts in a module or IIFE; rename clashing names                     |
@@ -597,22 +596,6 @@ which version, for example in the README. Commit a lockfile when there is a `pac
 
 Remove dependencies that are never imported, keep one library per job, and remove
 `--no-verify` from the build script (fix what the validation reports instead).
-
-## SEC-PLUGIN: validate input
-
-Treat host props as data: render them as text, validate shapes and formats you rely on, and
-fall back safely when a value is missing. For raw message listeners:
-
-```typescript
-window.addEventListener('message', (event) => {
-    if (event.origin !== window.location.origin) {
-        return
-    }
-    // handle event.data
-})
-```
-
-Prefer the props the App Platform passes over raw `postMessage`.
 
 ## SEC-BACKEND: basics
 

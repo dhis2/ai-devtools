@@ -32,7 +32,7 @@ asks, **fix**.
 | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `d2.config.js`, or `@dhis2/app-runtime` in `package.json`                                | **App Platform app**                                                                 |
 | `manifest.webapp` with an `activities.dhis` section                                      | **Classic DHIS2 app**: a DHIS2 web app; run the same checks                          |
-| `entryPoints.plugin` in `d2.config.js`                                                   | Also a **plugin**: run SEC-PLUGIN too                                                |
+| `entryPoints.plugin` in `d2.config.js`                                                   | Also a **plugin**: treat host props as untrusted input (SEC-XSS, SEC-INPUT)          |
 | A backend folder (API, webhook receiver, worker)                                         | Also a **companion backend**: run SEC-BACKEND                                        |
 | Other code that talks to DHIS2 (R/Shiny, standalone web app, browser extension, scripts) | Run the checks marked "Any"; list the others as not applicable                       |
 | Only a built bundle, or no source at all                                                 | **Blocker**: say the audit needs the source; audit what is there and mark it partial |

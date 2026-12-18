@@ -14,7 +14,7 @@ The **Applies to** column says which kinds of codebase a check runs on:
 - **Any**: every codebase, including R/Shiny apps, standalone web apps, browser extensions,
   and companion backends. Adapt the patterns to the language.
 - **DHIS2 web apps**: App Platform and classic (`manifest.webapp`) apps.
-- **App Platform**, **Classic**, **Plugins**, **Backends**: only those.
+- **App Platform**, **Classic**, **Backends**: only those.
 
 List checks that don't apply as "not applicable" in the report.
 
@@ -35,7 +35,6 @@ List checks that don't apply as "not applicable" in the report.
 | SEC-HARDCODE         | Medium        | Any            | Hardcoded URLs, metadata IDs, country defaults, or branding               |
 | SEC-EXT-ASSETS       | Medium        | DHIS2 web apps | Scripts, styles, or fonts loaded from external hosts                      |
 | SEC-DEPS             | Medium        | Any            | Vulnerable, outdated, modified, or unexplained dependencies               |
-| SEC-PLUGIN           | Medium        | Plugins        | Plugin trusts host-passed props or messages without validation            |
 | SEC-BACKEND          | Medium        | Backends       | Basic hygiene of a companion backend shipped with the app                 |
 | SEC-LINKS            | Low           | Any            | `target="_blank"` links without `rel="noreferrer"`                        |
 | SEC-GLOBALS          | Low           | Classic        | Top-level names in non-module scripts that replace browser globals        |
@@ -481,7 +480,7 @@ Confirm by reading each write: what is stored, who should be able to read and ch
 
 ## SEC-INPUT: query parameter injection (Medium)
 
-Strings from the user or the URL turned into API query parameters without an allowlist let a
+Strings from the user, the URL, or a plugin's host props turned into API query parameters without an allowlist let a
 user add parameters the app didn't intend (`paging=false`, `fields=*`, `rootJunction`,
 `order`, other filters), and can reach resources or SQL view variables the UI wouldn't offer.
 
@@ -609,17 +608,6 @@ Also, as Low:
   job (`clsx` and `classnames`), and dependencies declared but never imported.
 - Unmaintained packages in security-relevant roles (auth, crypto, sanitizing).
 - `d2-app-scripts build --no-verify`, which skips the platform's build validation.
-
-## SEC-PLUGIN: plugin input trust (Medium, plugins only)
-
-Plugins run in an iframe and receive props from the host app. Treat host-provided values
-(`values`, `fieldsMetadata`, filters, ids) as data: do not render them as HTML or use them to
-build URLs to external hosts without checks. If the plugin uses `window.postMessage` or a
-`message` listener directly, it must check `event.origin`.
-
-```sh
-rg -n -e 'addEventListener\(\s*["'\'']message' -e 'postMessage\(' -e 'event\.origin' $SRC
-```
 
 ## SEC-BACKEND: companion backend hygiene (Medium; only when the repo includes one)
 
