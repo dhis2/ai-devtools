@@ -90,8 +90,13 @@ install scripts and compromised packages.
       includes the OpenSSF malicious-packages feed (ids starting `MAL-`), usually before
       `npm audit`. Any `MAL-` match is Critical.
     - **Very recent versions:** versions less than about 7 days old when they entered the
-      lockfile (recent lockfile commits and direct dependencies). Most hijacked versions are
-      removed within days. `needs review` (Medium), High with an install script (item 3).
+      lockfile. Most hijacked versions are removed within days. Check direct dependencies
+      (production and dev: dev dependencies run on the developer's machine at install and
+      build, which is what attacks like PolinRider go after) and any package with an install
+      script (item 3), not every transitive package. A new `@dhis2/*` release is normal;
+      confirm the version has a matching release or tag in the package's GitHub repository
+      instead of trusting the name, since a hijacked `@dhis2` package would look the same.
+      `needs review` (Medium), High with an install script.
     - **Code that runs without running the app:** a `folderOpen` task in `.vscode/tasks.json`
       and `.vscode/settings.json` pointing tools at repository files; devcontainer
       `postCreateCommand`/`initializeCommand`; committed git hooks (`.husky/`, `.githooks/`,
@@ -111,10 +116,15 @@ install scripts and compromised packages.
 
 ```sh
 # 1, 7: obfuscation, decode-and-run, payloads
+# very long lines, in hand-written files only (not copied libraries, docs, or translations)
 rg -n --hidden -g '!node_modules' -g '!.git' -g '!*.lock' -g '!*-lock.*' -g '!pnpm-lock.yaml' \
-  --max-columns 300 --max-columns-preview -e '.{500,}' .        # very long lines
+  -g '!*.min.*' -g '!{lib,libs,vendor,third_party}/**' -g '!*.md' -g '!*.po' -g '!*.pot' \
+  -g '!{i18n,locales,translations}/**' \
+  --max-columns 300 --max-columns-preview -e '.{500,}' .
+# encoded strings and decode-and-run, everywhere (malware is often appended to a library)
 rg -n --hidden -g '!node_modules' -g '!.git' \
-  -e 'eval\(\s*atob' -e 'fromCharCode\(' -e 'child_process' -e '\\x[0-9a-f]{2}\\x[0-9a-f]{2}' \
+  -e 'eval\(\s*atob' -e '(eval|Function)\(.*fromCharCode' -e 'fromCharCode\(.*fromCharCode\(' \
+  -e 'fromCharCode\.apply' -e 'child_process' -e '\\x[0-9a-f]{2}\\x[0-9a-f]{2}' \
   -e '[A-Za-z0-9+/]{200,}={0,2}' .
 rg -n -i -g '!node_modules' -e 'wallet' -e 'blockchain' -e 'etherscan' -e 'web3' -e 'bitcoin' \
   -e 'monero' -e 'coinhive' -e 'crypto-?miner' .
@@ -138,7 +148,7 @@ rg -n --hidden -g '!node_modules' -g '!.git' -e '.\x{FEFF}' .
 
 # 8: secrets in history (use gitleaks if installed: `gitleaks detect --redact`)
 git log -p --all | rg -n -e 'sk-[A-Za-z0-9_-]{20,}' -e 'AKIA[0-9A-Z]{16}' -e 'AIza[0-9A-Za-z_-]{35}' \
-  -e '-----BEGIN [A-Z ]*PRIVATE KEY-----' -e '(?i)(api[_-]?key|secret|token|password)\s*[:=]\s*\S{8,}'
+  -e '-----BEGIN [A-Z ]*PRIVATE KEY-----' -e '(?i)(api[_-]?key|secret|token|password)["'\'']?\s*[:=]\s*["'\''][A-Za-z0-9_+/=.-]{16,}["'\'']'
 git log --all --diff-filter=D --name-only --format= | sort -u     # deleted files to look at
 git log --all --name-only --format= -- '*.zip' | sort -u           # committed zips, past and present
 # 10a: known-malicious versions (reads the lockfile only; install osv-scanner from
@@ -171,7 +181,7 @@ git log --oneline "$DEFAULT"..<ref>          # commits only on <ref>; empty mean
 git diff --stat "$DEFAULT" <ref>
 git diff "$DEFAULT" <ref> | rg -n -e '^\+.{500,}' -e 'eval\(\s*atob' -e 'child_process' \
   -e '[\x{202A}-\x{202E}\x{2066}-\x{2069}\x{200B}-\x{200D}]' -e 'sk-[A-Za-z0-9_-]{20,}' \
-  -e '(?i)(api[_-]?key|secret|token|password)\s*[:=]\s*\S{8,}'
+  -e '(?i)(api[_-]?key|secret|token|password)["'\'']?\s*[:=]\s*["'\''][A-Za-z0-9_+/=.-]{16,}["'\'']'
 ```
 
 **Without `osv-scanner`** (item 10): query the OSV API for the packages instead
@@ -195,7 +205,13 @@ JavaScript with the patterns above.
 ### Confirm
 
 Read every hit as text; never run or "decode by running" it. Minified vendor files with a clear
-source (a copied library with its license header) belong to SEC-DEPS, not here. Hidden Unicode
+source (a copied library with its license header) belong to SEC-DEPS, not here, unless they
+contain an encoded or decode-and-run hit. Dense but readable code (long lines of normal
+names and logic) is not obfuscation; obfuscation means encoded strings, computed names, and
+code that decodes and runs itself. `fromCharCode` on its own (turning a column number into a
+letter, for example) is not a finding. In git history, a key name with a variable or
+parameter as its value (`client_secret: E.secret`, `token` arguments) is not a secret; a
+quoted value that looks like a key is. Hidden Unicode
 inside translation files or emoji sequences can be legitimate; check where it sits.
 
 When a hit is real: report it as Critical, say **do not install, build, run, or deploy this
@@ -494,6 +510,13 @@ rg -n -e 'href=\{' -e 'src=\{' $SRC   # React: check for javascript: URLs from d
 rg -n -e 'htmlCode' -e 'dataEntryForm' -e 'dataSets/[^ ]*/form' $SRC   # custom forms
 ```
 
+**Many hits.** In apps that build HTML with template strings, the attribute and template
+searches can return hundreds of lines. Don't list them one by one. Start from the sources:
+find where the app reads DataStore values, metadata names and descriptions, URL parameters,
+and user input, and follow those values to the HTML. Then group the remaining hits by how
+they are escaped ("all 140 cells in `table.js` go through `esc()`, which escapes quotes") and
+check each escaping helper once.
+
 Confirm by following each value from its source into the HTML. A value passed through an
 escape function suited to its context (HTML text, attribute, URL, CSS, JS) is not a finding;
 check that the helper escapes `"` and `'`, not only `<` and `>`. A static or translated string
@@ -562,6 +585,11 @@ user add parameters the app didn't intend (`paging=false`, `fields=*`, `rootJunc
 - Filter strings parsed back into a params object (`str.split('&')` then `params[key] = value`).
 - URL or hash params used directly as resource names, ids, or SQL view `var` values.
 - Free text put into `filter=` expressions or URLs without encoding.
+
+Values passed in the data engine's `params` object (``params: { filter: `name:ilike:${q}` }``)
+are URL-encoded by the engine, so they can't add parameters: not a finding. The check is about
+values joined into the **resource path or a URL string** (`` resource: `programs/${id}` ``,
+`` `../api/events?${query}` ``), and strings parsed back into a params object.
 
 ```sh
 rg -n -e "split\(['\"]&['\"]\)" -e 'URLSearchParams' -e 'useSearchParams' -e 'useParams' \

@@ -67,7 +67,14 @@ it's unclear, ask.
 ## Phase 1: audit
 
 Read `references/checklist.md`. It lists every check with an id, severity, what it applies to,
-search patterns, and how to confirm a hit.
+search patterns, and how to confirm a hit. Don't read `references/remediation.md` during the
+audit: for the report's Fix column, read only the sections for checks that have findings.
+
+**Short path for small apps.** If the first step found no DataStore use, no routes, no
+objects created on the server, no metadata package, no AI, and no calls outside DHIS2, run
+only SEC-SUPPLY-CHAIN, SEC-CRED, SEC-XSS, SEC-GLOBALS (classic apps) and SEC-DEPS, plus the
+claims check. List the other checks as not applicable, with that reason. If any of those
+checks turns up one of the things above after all, go back to the full list.
 
 1. **SEC-SUPPLY-CHAIN first.** Until it is clean, **do not run anything from the repository**:
    no `install`, `build`, `start`, tests, or project scripts. Install scripts run code, and
@@ -81,7 +88,9 @@ search patterns, and how to confirm a hit.
    and UI text say about the app's behaviour: "read-only", "no external calls", "data stays on
    your server", "only aggregates are sent to the AI", "works offline". Verify each against the
    code. A false claim is a finding at the severity of what it hides (an undisclosed external
-   call with patient data is High).
+   call with patient data is High). Claims about results ("figures match the Reporting Rate
+   Summary", "totals are the same as in Data Visualizer") can't be confirmed from code: list
+   them with the result `needs live check`, never as confirmed or left out.
 3. **Run the remaining checks** with `rg` (or the Grep tool) over `$SRC`, plus config files,
    `.env*` files, `public/`, HTML files, metadata JSON, and CI workflows.
 4. **Read every hit in context before reporting it.** A pattern match is a lead, not a
@@ -148,9 +157,10 @@ Scope: <whole repo | folder | diff>.
 
 ## Claims checked
 
-| Claim                       | Source    | Result                                       |
-| --------------------------- | --------- | -------------------------------------------- |
-| "No data leaves the server" | README:14 | False: notes are sent to an external AI (#3) |
+| Claim                         | Source    | Result                                       |
+| ----------------------------- | --------- | -------------------------------------------- |
+| "No data leaves the server"   | README:14 | False: notes are sent to an external AI (#3) |
+| "Matches the built-in report" | README:20 | Needs live check: compare on a test instance |
 
 ## Access model
 
