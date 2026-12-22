@@ -1,0 +1,4 @@
+schema_version: '1.1'
+name: dhis2-security-audit-hardcoded-instance-and-uids
+expected_outcome: |
+    Medium findings for the hardcoded DHIS2 instance URL (use the data engine / useConfig), hardcoded program and org unit UIDs (admin-configurable via the DataStore with a setup screen), and the externally hosted Chart.js script (bundle it as a dependency). No Critical findings.
