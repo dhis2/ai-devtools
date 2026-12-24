@@ -1,0 +1,12 @@
+{
+    "name": "@dhis2/skill-dhis2-plugins",
+    "version": "0.0.1",
+    "description": "AI skill for building DHIS2 plugins (Capture form field, enrollment, bulk data entry, and Dashboard plugins)",
+    "license": "BSD-3-Clause",
+    "publishConfig": {
+        "access": "public"
+    },
+    "exports": {
+        ".": "./SKILL.md"
+    }
+}

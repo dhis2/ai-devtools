@@ -1,0 +1,15 @@
+{
+    "version": "0.0.1",
+    "organization": "DHIS2",
+    "date": "December 2026",
+    "abstract": "Builds DHIS2 plugins: App Platform apps with a plugin entry point that core apps render in an iframe. Covers the four host extension points (Capture form field, Capture enrollment page, Capture bulk data entry, and Dashboard items) and hosting plugins in custom apps with the app-runtime <Plugin> component. Scaffolds TypeScript plugins with `pnpm create @dhis2/app --template plugin`, types host props from the host apps' source code rather than the published docs, follows the CAPTURE_FORM_FIELD / CAPTURE_ENROLLMENT / TRACKER_BULK_DATA_ENTRY / DASHBOARD pluginType convention, develops against a mocked-props harness, and configures plugins in the Tracker Plugin Configurator or the Dashboard app.",
+    "references": [
+        "https://developers.dhis2.org/docs/plugins/general-plugin-guide/",
+        "https://developers.dhis2.org/docs/capture-plugins/developer/getting-started",
+        "https://developers.dhis2.org/docs/dashboard-plugins/developer/getting-started",
+        "https://developers.dhis2.org/docs/app-runtime/components/Plugin",
+        "https://github.com/dhis2/capture-app",
+        "https://github.com/dhis2/dashboard-app",
+        "https://github.com/dhis2/reference-form-field-plugin"
+    ]
+}
