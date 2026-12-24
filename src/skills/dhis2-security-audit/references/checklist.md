@@ -40,6 +40,7 @@ approval", so a High needs to be something the developer can and must fix.
 | SEC-LEAK             | Medium        | Any            | API responses or errors logged, or raw errors shown in the UI             |
 | SEC-HARDCODE         | Medium        | Any            | Hardcoded URLs, metadata IDs, country defaults, or branding               |
 | SEC-EXT-ASSETS       | Medium/Low    | DHIS2 web apps | Scripts, styles, fonts, map tiles, or images loaded from external hosts   |
+| SEC-CSP              | Medium/Low    | DHIS2 web apps | Code that the DHIS2 app Content-Security-Policy would block               |
 | SEC-DEPS             | Medium        | Any            | Vulnerable, outdated, modified, or unexplained dependencies               |
 | SEC-BACKEND          | Medium        | Backends       | Basic hygiene of a companion backend shipped with the app                 |
 | SEC-LINKS            | Low           | Any            | `target="_blank"` links without `rel="noreferrer"`                        |
@@ -703,6 +704,89 @@ rg -n -e '<script[^>]+src=["'\'']https?://' -e '<link[^>]+href=["'\'']https?://'
 rg -n -e '\{z\}/\{x\}/\{y\}' -e 'tileLayer' -e 'openstreetmap' -e 'arcgisonline' -e 'cartocdn' \
   -e 'mapbox' -e 'maps\.googleapis' -e 'TileLayer' -e '<img[^>]+src=["'\'']https?://' $SRC public
 ```
+
+## SEC-CSP: code the DHIS2 app CSP would block (Medium/Low)
+
+**Status.** This check follows dhis2-core PR #23753 ("centralize CSP handling"), which is not
+merged or released yet. Today DHIS2 sends only `frame-ancestors`, so nothing below breaks on
+current versions. Say so in the report, and if you have network access, check the PR or the
+release notes for the version the app targets, since the policy may change before it ships.
+
+With that change, every page of an installed app (the app, its plugin, its service worker,
+and any other HTML file in it) gets this policy:
+
+```text
+default-src 'self'; style-src 'self' 'unsafe-inline'; child-src 'self' blob:;
+img-src 'self' data: blob: https://apps.dhis2.org; connect-src 'self';
+base-uri 'self'; form-action 'self'; object-src 'none';
+```
+
+On HTTPS instances `upgrade-insecure-requests` is added. `script-src`, `font-src`,
+`frame-src`, `media-src` and `worker-src` are not listed, so they fall back to `'self'`
+(frames and workers also allow `blob:`). An administrator can add sources per app and per
+entrypoint (`app`, `plugin`, `worker`, or `*`), but only bare origins without a warning;
+`'unsafe-inline'`, `'unsafe-eval'`, `'wasm-unsafe-eval'`, `data:`, `blob:`, `*`, `https:`,
+`http://` origins and wildcard hosts need an extra confirmation and are flagged as unsafe in
+the admin UI. Even DHIS2's own Maps and Reports apps need such overrides.
+
+**What gets blocked:**
+
+- Inline `<script>` blocks (no `src`), `on*=` attributes in HTML, template strings or
+  `setAttribute('onclick', ...)`, and `javascript:` URLs. React's `onClick` props are fine.
+- `eval`, `new Function`, `Function(...)()`, string arguments to `setTimeout` or
+  `setInterval`, and libraries that compile code at runtime: `_.template`, Handlebars
+  `compile`, Ajv without precompiled validators, the full Vue build, old `regenerator-runtime`
+  (`Function("return this")`). WebAssembly needs `'wasm-unsafe-eval'`.
+- Scripts, stylesheets, fonts (including `data:` fonts in `@font-face`), media and workers
+  from other hosts. Inline `<style>` and `style` attributes are allowed.
+- `fetch`, XHR, axios, WebSocket and EventSource to other hosts (see also SEC-EXT-FETCH).
+- Images from other hosts, including map tiles (see SEC-EXT-ASSETS); `http://` resources.
+- `<iframe src="https://...">` to other hosts, `<object>` and `<embed>`, forms that submit to
+  another host, and `<base href>` to another host.
+
+```sh
+rg -n -U -P '<script(?![^>]*\bsrc=)[^>]*>\s*\S' -g '*.html' -g '*.htm' $SRC public .
+rg -n -i -e '\son[a-z]+\s*=\s*["'\'']' -g '*.html' -g '*.htm' -g '*.js' $SRC public
+rg -n -e "setAttribute\(['\"]on" -e 'javascript:' $SRC public
+rg -n -e '\beval\(' -e 'new Function\(' -e '\bFunction\(' \
+  -e 'set(Timeout|Interval)\(\s*["'\''`]' -e '_\.template\(' -e 'Handlebars\.compile' \
+  -e 'WebAssembly\.' -e 'new Ajv' $SRC
+rg -n -e 'src=["'\'']https?://' -e '<link[^>]+href=["'\'']https?://' \
+  -e '@import\s+url\(["'\'']?https?://' -e '@font-face' -e 'url\(["'\'']?data:font' \
+  -e 'action=["'\'']https?://' -e '<base\s' -e '<(object|embed)\b' $SRC public
+rg -n -e 'new (WebSocket|EventSource|Worker|SharedWorker)\(\s*["'\''`]https?://' \
+  -e 'wss?://' -e "['\"\`]http://" $SRC
+```
+
+Also reuse the hits from SEC-EXT-FETCH (absolute URLs in `fetch`, axios and XHR) and
+SEC-EXT-ASSETS (CDNs, tiles, external images): each of those is blocked by this policy too.
+
+**Built output.** Dependencies bring in `eval` and `new Function` that the source never shows.
+In developer mode, once SEC-SUPPLY-CHAIN is clean, search an existing `build/` folder, or ask
+before running the app's build:
+
+```sh
+rg -n -o -e '\beval\(' -e 'new Function\(' -e 'Function\("return this"\)' build | sort | uniq -c
+```
+
+In review mode, don't build: search a committed or released bundle if there is one, and
+otherwise list the built-output search under "Not checked". Trace each hit to its package
+(source maps or the surrounding code) before reporting it.
+
+**Severity:**
+
+- **Medium**: a feature would stop working and the fix belongs in the app (inline script,
+  `eval`, a CDN script or font), or the app could only work if an administrator adds an unsafe
+  source (`'unsafe-inline'` or `'unsafe-eval'` in `script-src`, `data:` fonts) or exempts it.
+- **Low**: an external host the app really needs (map tiles, a documented external API, an
+  identity provider) that an administrator can allow as a bare origin. It must be documented,
+  with the override it needs.
+- **Not a finding**: inline styles and styled-jsx, `data:` and `blob:` images, same-origin
+  calls to the DHIS2 API, and calls through `routes/<id>/run`.
+
+Group the findings by cause: one row per pattern (for example "inline scripts in
+`index.html`") or per external host, not one row per line. For each host the app keeps, give
+the directive and entrypoint it needs.
 
 ## SEC-DEPS: dependencies (Medium)
 
