@@ -72,7 +72,7 @@ audit: for the report's Fix column, read only the sections for checks that have 
 
 **Short path for small apps.** If the first step found no DataStore use, no routes, no
 objects created on the server, no metadata package, no AI, and no calls outside DHIS2, run
-only SEC-SUPPLY-CHAIN, SEC-CRED, SEC-XSS, SEC-GLOBALS (classic apps) and SEC-DEPS, plus the
+only SEC-SUPPLY-CHAIN, SEC-CRED, SEC-XSS, SEC-CSP, SEC-GLOBALS (classic apps) and SEC-DEPS, plus the
 claims check. List the other checks as not applicable, with that reason. If any of those
 checks turns up one of the things above after all, go back to the full list.
 
@@ -123,6 +123,9 @@ and accounts, you can confirm findings through the API:
 - Confirm writes only on throwaway keys or objects you create for the test, and delete them
   afterwards. Never change the app's real settings or data.
 - Mark findings you confirmed this way as `confirmed live`.
+- For SEC-CSP, the instance needs a DHIS2 build with the app CSP (see the checklist's status
+  note). Open the app's screens, then read `GET /api/security/csp/apps/<appKey>/reports` and
+  mark the findings that show up there as `confirmed live`.
 
 Ask before starting, and say exactly which requests you will send.
 
@@ -212,8 +215,8 @@ Do not edit code until the user says which findings to fix. Then:
 2. Fix one finding at a time. Keep each change small and in the app's existing style: data
    engine for App Platform apps, the app's own `fetch`/jQuery helpers for classic apps.
 3. Some fixes need work outside the code: creating or restricting a Route, setting sharing on
-   DataStore keys or metadata, reserving the namespace on an installed app, rotating a key.
-   Write these as steps for the user; do not do them yourself against a live instance.
+   DataStore keys or metadata, reserving the namespace on an installed app, rotating a key,
+   adding a CSP override for a host the app needs (write it into the README instead). Write these as steps for the user; do not do them yourself against a live instance.
 4. After fixing, re-run the searches for the affected checks, then the project's lint, type
    check, and tests (for example `pnpm exec eslint`, `pnpm exec tsc --noEmit`, `pnpm test`)
    when they exist and SEC-SUPPLY-CHAIN was clean.

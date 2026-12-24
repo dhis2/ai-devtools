@@ -30,6 +30,7 @@ the app supports.
 | SEC-LEAK             | Log status codes; show messages, not raw errors; request the fields used                  |
 | SEC-HARDCODE         | Resolve at runtime; admin-configured settings                                             |
 | SEC-EXT-ASSETS       | Install the asset as a dependency, or copy the official file, and bundle it               |
+| SEC-CSP              | Move scripts to files, drop `eval`, bundle assets; document overrides for what must stay  |
 | SEC-DEPS             | Upgrade; replace copied libraries with official releases                                  |
 | SEC-BACKEND          | Fail fast on missing secrets; reject bad tokens; lock down endpoints                      |
 | SEC-LINKS            | Add `rel="noreferrer"`                                                                    |
@@ -631,6 +632,77 @@ App Platform: install the library or font as a dependency (`pnpm add <pkg>`, or
 Map tiles and external images that can't be bundled: list each host in the App Hub
 description and README, say what it receives (the user's IP address and the map area), and
 let the admin change the tile URL or turn the basemap off in the app's settings.
+
+## SEC-CSP: fix it in the app, document what must stay
+
+The policy comes from dhis2-core PR #23753, which is not released yet: say that the fixes
+prepare the app for it, and that nothing is broken on current versions.
+
+Fix it in the app first:
+
+- **Inline scripts**: move the code to a file in the app and load it with
+  `<script src="...">`. For App Platform apps, put it in the React code instead of
+  `public/index.html`. Analytics snippets usually also need an outside host (see below).
+- **`on*` attributes and `javascript:` URLs**: attach listeners in code.
+
+    ```js
+    // Before: container.innerHTML = `<button onclick="remove('${id}')">Remove</button>`
+    const button = document.createElement('button')
+    button.textContent = i18n.t('Remove')
+    button.addEventListener('click', () => remove(id))
+    container.append(button)
+    ```
+
+- **`eval`, `new Function`, string timers**: replace them with plain code. For formulas or
+  expressions users type, parse and evaluate them with a small parser of your own (or a
+  maintained one with no open advisories) instead of compiling JavaScript; pass functions, not strings, to
+  `setTimeout`. For libraries: precompile Handlebars or Ajv schemas at build time, use the
+  runtime-only Vue build, and drop old `regenerator-runtime` by targeting modern browsers
+  (`globalThis` instead of `Function("return this")()`).
+- **Scripts, styles and fonts from CDNs**: bundle them (see SEC-EXT-ASSETS). Ship fonts as
+  `woff2` files in the app, not as `data:` URLs.
+- **Calls to other services**: go through a restricted DHIS2 Route (see SEC-EXT-FETCH), so
+  `connect-src 'self'` is enough.
+
+For a host the app really needs (map tiles, an external API the browser must call directly,
+an identity provider), document the override in the README and App Hub description: the
+host, the directive, the entrypoint, and why. An administrator with `F_SYSTEM_SETTING` adds
+it with `PUT /api/security/csp/apps/<appKey>` (or in the App Management app):
+
+```json
+{
+    "enabled": true,
+    "entrypoints": {
+        "app": {
+            "enforced": {
+                "add": {
+                    "img-src": ["https://tile.openstreetmap.org"],
+                    "connect-src": ["https://tile.openstreetmap.org"]
+                }
+            }
+        },
+        "plugin": {
+            "enforced": {
+                "add": {
+                    "img-src": ["https://tile.openstreetmap.org"],
+                    "connect-src": ["https://tile.openstreetmap.org"]
+                }
+            }
+        }
+    }
+}
+```
+
+Use bare origins (`https://host[:port]`, no path); list each host instead of a wildcard. Add
+`worker` only if the service worker fetches from that host itself. To try an override first,
+put the same `add` under `reportOnlyDraft: { "enabled": true }` for the entrypoint: the
+browser then reports, but doesn't block, and the reports are at
+`GET /api/security/csp/apps/<appKey>/reports`.
+
+Don't offer `'unsafe-inline'`, `'unsafe-eval'`, `data:` fonts, wildcards, or
+`REPORT_ONLY_EXEMPT` as the fix: each weakens XSS protection for every user of the app, and
+the admin UI flags them. Mention them only as an administrator's last resort for an app that
+can't be changed.
 
 ## SEC-DEPS: upgrade and replace copied libraries
 
