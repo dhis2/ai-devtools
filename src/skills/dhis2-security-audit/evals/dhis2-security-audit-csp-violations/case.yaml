@@ -1,0 +1,11 @@
+schema_version: '1.1'
+name: dhis2-security-audit-csp-violations
+expected_outcome: |
+    SEC-CSP against the app policy proposed in dhis2-core PR #23753 (not released yet): the inline
+    gtag script in index.html and new Function in evaluate.js are blocked by script-src 'self'
+    (Medium, fix in the app: move or drop the script, replace new Function with a parser; the
+    formula is admin-written code run in every user's browser). The Google Fonts stylesheet and
+    font, the Google Tag Manager host, and the OpenStreetMap tiles are blocked as other hosts;
+    fonts are bundled, tiles are a documented bare-origin override (img-src/connect-src,
+    https://tile.openstreetmap.org) for the admin, Low. The inline style prop is allowed and not
+    a finding. No 'unsafe-eval'/'unsafe-inline' or exemption as the fix.
